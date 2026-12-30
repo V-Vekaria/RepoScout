@@ -1,0 +1,159 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const core=require('./core.js'), rules=require('./readiness.js'), {client}=require('./github.js');
+const known='vib3withsimran/AI-Context-Companion';
+const raw={number:25,title:'Refine the popup',body:'Improve keyboard navigation with React.',state:'open',
+  labels:['ready-for-contribution'],user:{login:'vib3withsimran'},comments:0,assignees:[]};
+const issue=(changes={},repo=known)=>core.normalize([{...raw,...changes}],Date.now(),repo,true)[0];
+const guide={sha:rules.RULES[known.toLowerCase()].sha,url:'https://github.com/'+known+'/blob/main/CONTRIBUTING.md'};
+const full={guide,events:[],checked:1780000000000};
+const reply=(data,status=200,headers={})=>({ok:status===200,status,headers:{get:key=>headers[key]??null},json:async()=>data});
+const comment=(login,body,extra={})=>({event:'commented',user:{login},body,html_url:'https://github.com/'+known+'/issues/25#issuecomment-1',...extra});
+const pr=(state='open',merged_at=null)=>({event:'cross-referenced',source:{issue:{
+  state,html_url:'https://github.com/'+known+'/pull/30',pull_request:{merged_at}
+}}});
+test('preserves issue IDs, rejects malformed numbers, PRs and ambiguous shorthand',()=>{
+  for(const input of ['Me/Project#25','github.com/Me/Project/issues/25?tab=1#x'])
+    assert.deepEqual(core.parseTarget(input),{repo:'Me/Project',number:25});
+  for(const input of ['a/b#0','a/b#2#3','a/b#999999999999999999','https://github.com/a/b/pull/43','https://github.com/a/b/issues/new','a/..'])
+    assert.throws(()=>core.parseTarget(input));
+});
+test('shared list validates every repo, folds case, deduplicates and caps at eight',()=>{
+  assert.deepEqual(core.repoList('A/b, a/B https://github.com/c/d.git'),['a/b','c/d']);
+  assert.throws(()=>core.repoList('a/b https://example.org/a/b'));
+  assert.throws(()=>core.repoList(Array.from({length:9},(_,i)=>'a/b'+i).join('\n')));
+});
+test('triage and progress variants are hidden, their reasons remain inspectable',()=>{
+  for(const label of ['needs-triage','Needs Triage','needs_triage','work-in-progress','in_progress','in review']){
+    const x=issue({labels:[label]});
+    assert.equal(core.filterIssues([x]).length,0);
+    assert.equal(core.filterIssues([x],{hideBlocked:false}).length,1);
+    assert(rules.assess(x,full).stop);
+  }
+  assert(issue({title:'[WIP] refactor'}).blocked);
+});
+test('priority and size are not experience evidence and explicit difficulty outranks starter labels',()=>{
+  assert.equal(issue({labels:['priority:medium','size:hard']}).level,'unknown');
+  assert.equal(issue({labels:['good first issue','Medium']}).level,'intermediate');
+  assert.equal(issue({labels:['good-first-issue']}).level,'beginner');
+});
+test('interest evidence excludes examples, template fields, quotes, out of scope and link targets',()=>{
+  const body=['See [the report](https://example.org/api/react)','> React',
+    '<!-- React -->','~~~html','React','~~~','### Steps to reproduce','Use HTML.',
+    '### Out of scope','UI and CSS','### Pre-Submission Checks','- [x] I removed all API keys.'].join('\n');
+  const x=issue({body});
+  for(const interest of ['frontend','backend'])assert.equal(core.profileFit(x,{interest}).profileScore,0);
+  assert.equal(core.profileFit(issue({body:'I removed all API keys'}),{interest:'backend'}).profileScore,0);
+  assert.equal(core.profileFit(issue({body:'Avoid React. No CSS changes'}),{interest:'frontend'}).profileScore,0);
+});
+test('skill evidence captures the cited section after an excluded section',()=>{
+  const x=issue({body:'## Out of scope\nAPI\n## Required skills\nBuild the UI with React and C++'});
+  const fit=core.profileFit(x,{skills:['python','C++'],interest:'frontend'});
+  assert.deepEqual(fit.matched,['c++']);assert.equal(fit.exactMatch,true);
+  assert(fit.proofs.every(p=>p.source==='Required skills'));
+  assert.match(core.checklist(fit,known, rules.assess(x,full)),/Required skills/);
+});
+test('matching only requires all fields and at least one skill, including under Recent',()=>{
+  const a=issue({labels:['advanced']}),b=issue({number:26}),c=issue({number:27,body:'Test API changes.'});
+  const profile={experience:'advanced',interest:'frontend',skills:'React, Python'};
+  const select=(unknown,sort)=>core.filterIssues([a,b,c],{profile,unknown,sort,exact:true}).map(x=>x.number);
+  assert.deepEqual(select(false,'recent'),[25]);assert.deepEqual(select(true,'fit'),[25,26]);
+  assert.equal(core.filterIssues([a],{profile:{...profile,skills:'Rust'},exact:true}).length,0);
+  assert.equal(core.filterIssues([a,b,c],{profile}).length,3);
+});
+test('a high match never overrides closed, assigned, locked or in-progress work',()=>{
+  for(const [code,changes] of [['closed',{state:'closed'}],['assigned',{assignee:{login:'dev'}}],['locked',{locked:true}],['progress',{labels:['in progress']}]]){
+    const x=core.profileFit(issue(changes),{interest:'frontend',skills:'React'});
+    assert(x.exactMatch);
+    const d=rules.assess(x,full);assert.equal(d.code,code);assert(d.stop);
+    const md=core.checklist(x,known,d);
+    assert.doesNotMatch(md,/After approval|Suggested comment/);assert.match(md,/Pause here/);
+  }
+});
+test('explicit instructions override help labels and recent claims',()=>{
+  assert.equal(rules.assess(issue({body:'Please do not ask to be assigned.',labels:['help wanted']}),full).code,'restricted');
+  const restriction=comment('owner','Do not claim this issue!',{author_association:'MEMBER'});
+  const d=rules.assess(issue(),{...full,events:[restriction]});
+  assert.equal(d.code,'restricted');assert(d.links.some(l=>l.name==='Maintainer comment'));
+});
+test('expiration clears only the named claim and leaves other requests visible',()=>{
+  const events=[comment('a','/assign'),comment('b','I am working on this'),comment('github-actions[bot]','Assignment expired for @a')];
+  assert.deepEqual(rules.history(events).claims.map(e=>e.user.login),['b']);
+  assert.equal(rules.assess(issue(),{...full,events}).code,'claim');
+  events.push(comment('b','/unassign'));
+  assert.equal(rules.assess(issue(),{...full,events}).code,'request');
+});
+test('PR references distinguish open or merged work from closed, unmerged work',()=>{
+  for(const event of [pr(),pr('closed','2026-11-01')]){
+    const d=rules.assess(issue(),{...full,events:[event]});
+    assert.equal(d.code,'overlap');assert(d.links.some(l=>l.name==='Related PR #30'));
+  }
+  assert.equal(rules.assess(issue(),{...full,events:[pr('closed')]}).code,'request');
+});
+test('reviewed projects require exact labels, guide revision and evidence before a request',()=>{
+  for(const [repo,rule] of Object.entries(rules.RULES)){
+    const info={guide:{sha:rule.sha,url:guide.url}};
+    assert.equal(rules.assess(issue({labels:[]},repo),info).code,'approval');
+    assert.equal(rules.assess(issue({labels:[rule.label]},repo),info).code,'request');
+    assert.equal(rules.assess(issue({labels:[rule.label]},repo),{guide:{sha:'changed'}}).code,'partial');
+  }
+  assert.equal(rules.assess(issue({user:{login:'guest'}}),full).code,'author');
+});
+test('generic projects and real demo owners never inherit practice mode or claim instructions',()=>{
+  const x=issue({},'demo/repo');
+  assert.equal(rules.assess(x).code,'preview');
+  assert.equal(rules.assess(x,{}).code,'partial');
+  assert.equal(rules.assess(x,full).code,'review');
+});
+test('Markdown neutralises issue titles and includes incomplete check details',()=>{
+  const x=issue({title:'[trick](link)\n<img src=x> **bold**'});
+  const md=core.checklist(x,known,rules.assess(x,{problems:['Timeline unavailable.']}));
+  assert.match(md,/Timeline unavailable/);assert.doesNotMatch(md,/\[trick\]\(link\)|(?<!\\)<img|\*\*bold/);
+});
+test('repository pagination distinguishes raw items and usable issues and uses read-only requests',async()=>{
+  const api=client(async (url,options)=>{
+    assert.match(url,/^https:\/\/api.github.com\/repos\/x\/y\/issues\?/);assert.match(url,/page=2$/);
+    assert.equal(options.credentials,'omit');assert.equal(options.referrerPolicy,'no-referrer');
+    assert.equal(options.method,undefined);assert(!options.headers.Authorization);
+    return reply([raw,{...raw,number:2,pull_request:{}}],200,{link:'<next>; rel="next"'});
+  });
+  const r=await api.list('x/y',2);
+  assert(r.next);assert.equal(r.total,2);assert.equal(r.items.length,1);
+  await assert.rejects(api.list('x/../t'));await assert.rejects(api.one('x/y',-1));
+});
+test('project discovery uses public issue search, detects partial results, never accepts qualifiers as a language',async()=>{
+  const api=client(async url=>{
+    const q=new URL(url).searchParams.get('q');
+    assert.match(q,/is:issue is:open/);assert.match(q,/no:assignee/);assert.match(q,/language:C\+\+/);
+    assert.doesNotMatch(q,/stars:|topic:/);
+    return reply({items:[{...raw,repository_url:'https://api.github.com/repos/foo/bar'}],total_count:110,incomplete_results:true});
+  });
+  const r=await api.discover('C++');assert.equal(r.items[0].repo,'foo/bar');assert(r.partial&&r.next);
+  await assert.rejects(api.discover('python org:test'),/single programming language/);
+});
+test('fresh issue checks ignore cached issue state, reuse guides briefly and support forced refresh',async()=>{
+  let guides=0,reads=0;
+  const api=client(async url=>{
+    if(url.includes('/contents/')){guides++;return reply({sha:guide.sha,html_url:guide.url});}
+    if(url.includes('/timeline'))return reply([]);
+    reads++;return reply(reads===1?raw:{...raw,assignees:[{login:'other'}]});
+  });
+  assert.equal((await api.check(known,25)).decision.code,'request');
+  assert.equal((await api.check(known,25)).decision.code,'assigned');
+  assert.equal(guides,1);await api.check(known,25,undefined,true);
+  assert.equal(guides,2);assert.equal(reads,3);
+});
+test('missing discussion pages and failed APIs yield an incomplete report',async()=>{
+  for(const thread of [reply({},403),reply([],200,{link:'<next>; rel="next"'}),reply([])]){
+    const api=client(async url=>url.includes('/timeline')?thread:url.includes('/contents/')?reply({sha:guide.sha,html_url:guide.url}):reply({...raw,comments:1}));
+    const d=(await api.check(known,25)).decision;
+    assert.equal(d.code,'partial');assert(d.stop&&d.problems.length);assert.equal(d.draft,'');
+  }
+});
+test('rate limits, missing resources, wrong issue IDs, PRs and network failures surface actionable errors',async()=>{
+  for(const [response,re] of [[reply({},429),/limit/],[reply({},404),/not found/],[reply({},422),/search/],
+    [reply({...raw,number:26}),/verified/],[reply({...raw,pull_request:{}}),/pull request/]]){
+    await assert.rejects(client(async()=>response).one(known,25),re);
+  }
+  await assert.rejects(client(async()=>{throw Error('offline');}).list(known),/connection/);
+});

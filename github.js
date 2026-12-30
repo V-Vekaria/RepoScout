@@ -1,0 +1,106 @@
+// Read-only GitHub REST client. All public resource paths are constructed here.
+(function(root) {
+'use strict';
+const core = typeof module==='undefined' ? root.RepoScout : require('./core.js');
+const rules = typeof module==='undefined' ? root.ScoutRules : require('./readiness.js');
+const host = 'https://api.github.com';
+const pageSize = 100;
+function safeRepo(repo) {
+  if (typeof repo!=='string' || core.parseRepo(repo)!==repo) throw Error('Invalid repository name.');
+  return repo;
+}
+function number(n) {
+  if (!Number.isSafeInteger(n) || n<1) throw Error('Invalid number.');
+  return n;
+}
+function client(request = root.fetch.bind(root)) {
+  const guides = new Map();
+  async function get(path, signal) {
+    const timer = AbortSignal.timeout(18000);
+    const stop = signal ? AbortSignal.any([signal,timer]) : timer;
+    let response;
+    try {
+      response = await request(host+path, {headers:{Accept:'application/vnd.github+json'},
+        credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',signal:stop});
+    } catch (e) {
+      if (signal?.aborted) throw e;
+      throw Error('Could not reach GitHub. Check your connection and retry.');
+    }
+    if (!response.ok) {
+      const code=response.status;
+      if (code===403 || code===429) {
+        const until = Number(response.headers?.get('x-ratelimit-reset'));
+        const msg = until ? ' Retry after '+new Date(until*1000).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})+'.' : ' Try again later.';
+        throw Error('GitHub denied or rate-limited this request.'+msg);
+      }
+      if (code===404) throw Error('Repository or issue not found. Check that it is public.');
+      if (code===422) throw Error('GitHub could not run that search. Try another language or a repository link.');
+      throw Error('GitHub returned HTTP '+code+'. Retry in a moment.');
+    }
+    return {data:await response.json(),link:response.headers?.get('link') || ''};
+  }
+  async function list(repo, page=1, signal) {
+    const r = await get('/repos/'+safeRepo(repo)+'/issues?state=open&sort=updated&direction=desc&per_page='+pageSize+'&page='+number(page),signal);
+    return {items:core.normalize(r.data, Date.now(), repo), total:r.data.length,
+      next:r.link ? r.link.includes('rel="next"') : r.data.length===pageSize};
+  }
+  async function discover(language='', page=1, signal) {
+    const lang=language.trim();
+    if (lang && !/^[\w.+#-]{1,40}$/.test(lang)) throw Error('Enter a single programming language.');
+    const search = 'is:issue is:open archived:false no:assignee -linked:pr label:"good first issue","help wanted","good-first-issue","beginner","contribution welcome","ready-for-contribution","up for grabs"'+
+      (lang?' language:'+lang:'');
+    const {data} = await get('/search/issues?q='+encodeURIComponent(search)+'&sort=updated&order=desc&per_page='+pageSize+'&page='+number(page),signal);
+    if (!Array.isArray(data.items)) throw Error('Incomplete GitHub search response.');
+    const now=Date.now(), items=[];
+    for (const raw of data.items) {
+      const repo = raw.repository_url?.match(/^https:\/\/api\.github\.com\/repos\/([\w.-]+\/[\w.-]+)$/i)?.[1];
+      if (!repo) continue;
+      items.push(...core.normalize([raw],now,safeRepo(repo)));
+    }
+    if (data.items.length && !items.length) throw Error('No usable issue records were returned. Try another search.');
+    return {items, total:data.items.length,partial:!!data.incomplete_results,
+      next:page<10 && page*pageSize<data.total_count && data.items.length>0, capped:data.total_count>1000 && page===10};
+  }
+  async function one(repo, n, signal) {
+    const {data} = await get('/repos/'+safeRepo(repo)+'/issues/'+number(n),signal);
+    if (data.pull_request) throw Error('This is a pull request. Paste the issue it fixes.');
+    if (data.number!==n || !['open','closed'].includes(data.state)) throw Error('Issue number or state could not be verified.');
+    return core.normalize([data],Date.now(),repo,true)[0];
+  }
+  async function guide(repo,signal,force) {
+    const id=repo.toLowerCase(), saved=guides.get(id);
+    if (!force && saved && Date.now()-saved.time < 300000) return saved.guide;
+    const known = rules.RULES[id];
+    const path = '/repos/'+safeRepo(repo)+(known?'/contents/CONTRIBUTING.md':'/community/profile');
+    const {data}=await get(path,signal);
+    const url=known ? data.html_url : data.files?.contributing?.html_url;
+    if (data.archived) throw Error('This repository is archived.');
+    if (!/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/blob\//i.test(url||'')) throw Error('No contribution guide confirmed.');
+    const info={url,sha:known ? data.sha : null};
+    guides.set(id,{time:Date.now(),guide:info});
+    return info;
+  }
+  async function check(repo,n,signal,force=false) {
+    const item = await one(repo,n,signal);
+    const info={events:[],guide:null,problems:[]};
+    const [thread,policy]=await Promise.allSettled([
+      get('/repos/'+repo+'/issues/'+n+'/timeline?per_page=100',signal),
+      guide(repo,signal,force)
+    ]);
+    if (signal?.aborted) throw signal.reason;
+    if (thread.status==='fulfilled' && Array.isArray(thread.value.data)) {
+      info.events=thread.value.data;
+      if (thread.value.link.includes('rel="next"') || info.events.length===100 ||
+          info.events.filter(e=>e.event==='commented').length<item.comments)
+        info.problems.push('Only part of this discussion was available.');
+    } else info.problems.push('Timeline unavailable. '+(thread.reason?.message||''));
+    if (policy.status==='fulfilled') info.guide=policy.value;
+    else info.problems.push(policy.reason.message);
+    info.checked=Date.now();
+    return {item,decision:rules.assess(item,info)};
+  }
+  return {one,list,check,discover};
+}
+const api={client};
+if(typeof module!=='undefined') module.exports=api; else root.ScoutGitHub=api;
+})(typeof window!=='undefined'?window:globalThis);

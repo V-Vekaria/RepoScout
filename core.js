@@ -1,69 +1,237 @@
-(function(root){
+// Pure domain functions. No network, DOM or account access.
+(function (root) {
 'use strict';
-const DAY=86400000;
-function parseRepo(input){
- let s=String(input||'').trim();
- if(/^(?:www\.)?github\.com\//i.test(s))s='https://'+s;
- if(/^https?:\/\//i.test(s)){
-  const u=new URL(s);
-  if(!['github.com','www.github.com'].includes(u.hostname.toLowerCase())||u.username||u.password||u.port)throw Error('Enter a github.com repository URL.');
-  const parts=u.pathname.replace(/^\/+|\/+$/g,'').split('/');
-  s=parts.slice(0,2).join('/');
- }
- s=s.replace(/\/+$/,'').replace(/\.git$/i,'');
- if(!/^[a-zA-Z0-9][a-zA-Z0-9-]*\/[a-zA-Z0-9_.-]+$/.test(s)||['.','..'].includes(s.split('/')[1]))throw Error('Use owner/repository or a GitHub repository URL.');
- return s;
+const DAY = 86400000;
+const unique = items => [...new Set(items)];
+const fold = str => str.toLowerCase().replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim();
+
+function parseTarget(value) {
+  let s = String(value || '').trim();
+  if (/^(?:www\.)?github\.com\//i.test(s)) s = 'https://' + s;
+  let number = null;
+  if (/^https?:\/\//i.test(s)) {
+    const u = new URL(s);
+    if (!['github.com','www.github.com'].includes(u.hostname) || u.username || u.password || u.port)
+      throw Error('Use a public github.com link.');
+    const [owner, repo, section, id] = u.pathname.replace(/^\/+|\/+$/g,'').split('/');
+    if (!owner || !repo || section === 'pull') throw Error('Paste a repository or issue, not a pull request.');
+    s = owner + '/' + repo;
+    if (section === 'issues' && id) {
+      if (!/^[1-9]\d*$/.test(id)) throw Error('Use a numeric GitHub issue link.');
+      number = Number(id);
+    }
+  } else if (/^[^#]+#[1-9]\d*$/.test(s)) {
+    number = Number(s.slice(s.lastIndexOf('#') + 1));
+    s = s.split('#')[0];
+  }
+  s = s.replace(/\/+$/,'').replace(/\.git$/i,'');
+  if (!/^[a-z\d][a-z\d-]{0,99}\/[a-z\d_.-]{1,150}$/i.test(s) ||
+      /^\.+$/.test(s.split('/')[1]) || (number !== null && !Number.isSafeInteger(number)))
+    throw Error('Enter owner/repository or a full GitHub issue URL.');
+  return { repo: s, number };
 }
-function normalize(raw,now=Date.now()){
- if(!Array.isArray(raw))throw Error('Expected a list of GitHub issues.');
- return raw.filter(x=>x&&x.state==='open'&&!x.pull_request&&Number.isInteger(x.number)).map(x=>{
- const labels=(x.labels||[]).map(l=>typeof l==='string'?l:l.name).filter(Boolean);
- const names=labels.map(s=>s.toLowerCase());
- const assignees=(x.assignees||[]).map(a=>a.login).filter(Boolean);if(x.assignee?.login&&!assignees.includes(x.assignee.login))assignees.push(x.assignee.login);
- const age=Number.isFinite(Date.parse(x.updated_at))?Math.max(0,Math.floor((now-Date.parse(x.updated_at))/DAY)):null;
- const starter=names.some(l=>/good first issue|beginner|first[- ]timer|easy/.test(l));
- const help=names.some(l=>/help wanted|up for grabs|contributions welcome/.test(l));
- const blocked=names.some(l=>/blocked|duplicate|wontfix|won.t fix|needs triage|invalid/.test(l));
- const docs=names.some(l=>/doc(s|umentation)?\b/.test(l));
- const body=String(x.body||'');const reasons=[];let score=0;
- if(starter){score+=4;reasons.push('Starter-friendly label');} if(help){score+=2;reasons.push('Help requested');} if(docs){score+=1;reasons.push('Documentation label');}
- if(!assignees.length){score+=2;reasons.push('No assignee shown');}else{score-=5;reasons.push('Already assigned');}
- if(age!==null&&age<=30){score++;reasons.push('Updated within 30 days');}if(age!==null&&age>90){score-=2;reasons.push('No update for over 90 days');}
- if(body.trim().length<80){score--;reasons.push('Limited issue description');}if(blocked){score-=6;reasons.push('May be blocked or need triage');}
- return {number:x.number,title:String(x.title||'Untitled'),labels,assignees,age,starter,help,blocked,docs,score,reasons,body,comments:Number(x.comments)||0};
- });
+const parseRepo = s => parseTarget(s).repo;
+function repoList(text) {
+  const repos = unique(text.split(/[\s,;]+/).filter(Boolean).map(x => parseRepo(x).toLowerCase()));
+  if (!repos.length || repos.length > 8) throw Error('Enter between 1 and 8 distinct public repositories.');
+  return repos;
 }
+function normalize(raw, now = Date.now(), repo = '', includeClosed = false) {
+  if (!Array.isArray(raw)) throw Error('GitHub returned an unexpected issue list.');
+  return raw.filter(x => x && !x.pull_request && Number.isSafeInteger(x.number) && x.number > 0 &&
+    (x.state === 'open' || (includeClosed && x.state === 'closed'))).map(x => {
+    const labels = (x.labels || []).map(l => typeof l === 'string' ? l : l?.name).filter(Boolean);
+    const names = labels.map(fold);
+    const label = pattern => names.some(n => pattern.test(n));
+    const assignees = unique([...(x.assignees || []), x.assignee].map(a => a?.login).filter(Boolean));
+    const updated = Date.parse(x.updated_at) || 0;
+    const age = updated ? Math.max(0, Math.floor((now - updated) / DAY)) : null;
+    const starter = label(/\b(good first issue|beginner|first timers?|easy|newcomer)\b/);
+    const help = label(/\b(help wanted|up for grabs|contributions? welcome|ready for contribution)\b/);
+    const progress = /^\s*\[wip\]/i.test(x.title || '') || label(/\b(in progress|in review|wip|claimed|work in progress|pr pending)\b/);
+    const blocked = !!x.locked || progress || label(/\b(blocked|duplicate|wontfix|won.t fix|needs? triage|awaiting triage|invalid|on hold|needs? decision|not planned)\b/);
+    const docs = label(/\bdocs?\b|\bdocumentation\b/);
+    const body = String(x.body || ''), title = String(x.title || 'Untitled');
+    const reasons = [], points = [];
+    const add = (value, why) => { reasons.push(why); points.push({value, why}); };
+    if (starter) add(4, 'Starter-friendly label');
+    if (help) add(2, 'Help requested');
+    if (docs) add(1, 'Documentation label');
+    if (!assignees.length) add(2, 'No assignee shown'); else add(-5, 'Already assigned');
+    if (age !== null && age <= 30) add(1, 'Updated within 30 days');
+    if (age !== null && age > 90) add(-2, 'No update for over 90 days');
+    if (body.trim().length < 80) add(-1, 'Limited description');
+    if (blocked) add(-6, 'Blocked, in progress or awaiting triage');
+    const score = points.reduce((s,p) => s+p.value,0);
+    const item = { repo, number:x.number, key:repo.toLowerCase() + '#' + x.number, state:x.state,
+      title, labels, assignees, updated, fetched:now, age, starter, help, progress, blocked, docs, score,
+      reasons, points, body, comments:Number(x.comments)||0, locked:!!x.locked, author:x.user?.login || '' };
+    item.evidence = evidence(item);
+    item.level = issueLevel(item);
+    return item;
+  });
+}
+
 const LEVELS=['any','beginner','intermediate','advanced'];
-const INTERESTS={frontend:['frontend','front end','ui','ux','css','html','react','vue','angular','svelte','accessibility','web interface','user interface'],backend:['backend','back end','api','database','server','postgres','mysql','mongodb','kafka','replication','authentication','rest','graphql'],documentation:['documentation','docs','readme','tutorial','guide','examples'],testing:['test','tests','testing','unit test','integration test','regression','coverage','test suite'],ai:['ai','ml','machine learning','llm','agent','agents','inference','embedding','model training'],devops:['devops','ci','cd','docker','kubernetes','deployment','github actions','build pipeline','terraform'],design:['design','ux','ui','accessibility','layout','typography','figma','visual design']};
-const SKILL_ALIASES={js:['javascript','js','.js'],javascript:['javascript','js','.js'],ts:['typescript','ts','.ts'],typescript:['typescript','ts','.ts'],python:['python','.py'],py:['python','.py'],react:['react','reactjs','react.js'],node:['node.js','nodejs','node js','node'], 'node.js':['node.js','nodejs','node js'],golang:['golang','.go','go language','go module','go test','go code','go driver'],go:['golang','.go','go language','go module','go test','go code','go driver'],sql:['sql','postgresql','mysql','sqlite','sql server'],postgres:['postgres','postgresql'],postgresql:['postgres','postgresql'],'c++':['c++','cpp','.cpp'],'c#':['c#','csharp','.cs'],'.net':['.net','dotnet'],rust:['rust','.rs'],java:['java','.java'],html:['html','.html'],css:['css','.css']};
-function normalizeProfile(raw={}){
- const experience=LEVELS.includes(raw?.experience)?raw.experience:'any';
- const interest=Object.hasOwn(INTERESTS,raw?.interest)?raw.interest:'any';
- const items=Array.isArray(raw?.skills)?raw.skills:String(raw?.skills||'').split(',');
- const skills=[...new Set(items.map(s=>String(s).trim().toLowerCase()).filter(s=>s&&s.length<=50))].slice(0,12);
- return {experience,interest,skills};
+const INTERESTS={frontend:['frontend','front end','ui','ux','css','html','react','vue','angular','next.js','tailwind','component library','svelte','accessibility','web interface','user interface'],backend:['backend','back end','api','database','server','postgres','mysql','mongodb','kafka','replication','authentication','rest api','graphql','postgresql','server-side','express.js','django','fastapi'],documentation:['documentation','docs','readme','tutorial','guide'],testing:['test','tests','testing','unit test','integration test','test coverage','test suite'],ai:['ai','ml','machine learning','llm','large language model','neural network','machine-learning','llms','inference','embedding','model training'],devops:['devops','ci','cd','docker','kubernetes','deployment','github actions','build pipeline','terraform'],design:['visual design','ux','ui','accessibility','layout','typography','figma','visual design']};
+const SKILL_ALIASES={js:['javascript','js','.js'],javascript:['javascript','js','.js'],ts:['typescript','ts','.ts'],typescript:['typescript','ts','.ts'],python:['python','.py'],py:['python','.py'],react:['react','reactjs','react.js'],node:['node.js','nodejs','node js'], 'node.js':['node.js','nodejs','node js'],golang:['golang','.go','go language','go module','go test','go code','go driver'],go:['golang','.go','go language','go module','go test','go code','go driver'],sql:['sql','postgresql','mysql','sqlite','sql server'],postgres:['postgres','postgresql'],postgresql:['postgres','postgresql'],'c++':['c++','cpp','.cpp'],'c#':['c#','csharp','.cs'],'.net':['.net','dotnet'],rust:['rust','.rs'],java:['java','.java'],html:['html','.html'],css:['css','.css']};
+
+function normalizeProfile(raw = {}) {
+  const experience = LEVELS.includes(raw?.experience) ? raw.experience : 'any';
+  const interest = typeof raw?.interest === 'string' && Object.hasOwn(INTERESTS,raw.interest) ? raw.interest : 'any';
+  const items = Array.isArray(raw?.skills) ? raw.skills : String(raw?.skills || '').split(',');
+  const skills = unique(items.map(s=>String(s).trim().toLowerCase()).filter(s=>s && s.length<=50)).slice(0,12);
+  return {experience, interest, skills};
 }
-function hasProfile(profile){return profile.experience!=='any'||profile.interest!=='any'||profile.skills.length>0;}
-function hasTerm(text,term){const escaped=term.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');return new RegExp((term.startsWith('.')?'':'(^|[^a-z0-9])')+escaped+'(?=$|[^a-z0-9])','i').test(text);}
-function issueLevel(issue){const labels=issue.labels.join(' ').toLowerCase();if(/\b(advanced|expert|hard)\b/.test(labels))return 'advanced';if(/\b(intermediate|medium|good second issue)\b/.test(labels))return 'intermediate';if(issue.starter)return 'beginner';return 'unknown';}
-function profileFit(issue,rawProfile){
- const profile=normalizeProfile(rawProfile);const base=issue.score;let adjustment=0;const profileReasons=[];const text=[issue.title,...issue.labels,issue.body].join(' ').toLowerCase();const labelNames=issue.labels.map(x=>x.toLowerCase());
- if(profile.experience!=='any'){
-  const level=issueLevel(issue);
-  if(level===profile.experience){adjustment+=5;profileReasons.push('Experience match: '+level+' (+5)');}
-  else if(level!=='unknown'){const penalty=profile.experience==='beginner'&&level==='advanced'?-6:-3;adjustment+=penalty;profileReasons.push('Different difficulty label: '+level+' ('+penalty+')');}
-  else profileReasons.push('No explicit difficulty label');
- }
- const matched=profile.skills.filter(skill=>labelNames.includes(skill)||(skill.length>1&&(Object.hasOwn(SKILL_ALIASES,skill)?SKILL_ALIASES[skill]:[skill]).some(term=>hasTerm(text,term))));
- if(matched.length){const points=Math.min(matched.length*3,9);adjustment+=points;profileReasons.push('Skill mentions: '+matched.join(', ')+' (+'+points+')');}
- else if(profile.skills.length)profileReasons.push('No matching skill mentions');
- if(profile.interest!=='any'){
-  const match=INTERESTS[profile.interest].some(term=>hasTerm(text,term));
-  if(match){adjustment+=4;profileReasons.push('Interest match: '+profile.interest+' (+4)');}else profileReasons.push('No '+profile.interest+' interest signal');
- }
- return {...issue,baseScore:base,profileScore:adjustment,score:base+adjustment,profileReasons};
+function hasProfile(p) {
+  return p.experience !== 'any' || p.interest !== 'any' || !!p.skills.length;
 }
-function filterIssues(issues,{query='',unassigned=true,starter=false,hideBlocked=true,sort='fit',profile={}}={}){const q=query.trim().toLowerCase();return issues.filter(x=>(!unassigned||!x.assignees.length)&&(!hideBlocked||!x.blocked)&&(!starter||x.starter||x.help)&&(!q||[x.title,...x.labels,x.body].join(' ').toLowerCase().includes(q))).map(x=>profileFit(x,profile)).sort((a,b)=>sort==='recent'?(a.age??Infinity)-(b.age??Infinity)||b.number-a.number:b.score-a.score||(a.age??Infinity)-(b.age??Infinity)||b.number-a.number);}
-function checklist(issue,repo){return `# Contribution checklist — ${repo} #${issue.number}\n\n${issue.title}\n\n- [ ] Read the README and contribution guide.\n- [ ] Read the issue and latest discussion; check linked PRs.\n- [ ] Confirm with maintainers that the issue is available and clarify the scope.\n- [ ] Reproduce the issue or verify the requested change.\n- [ ] Make the smallest relevant change on a branch.\n- [ ] Run the relevant tests and document the results.\n- [ ] Open a PR following the project’s instructions.\n\nSuggested comment (edit before posting):\nHi! I’m interested in working on this issue. Is it still available, and is there anything I should clarify before starting?\n`;}
-const api={parseRepo,normalize,filterIssues,checklist,normalizeProfile,hasProfile,profileFit,issueLevel};if(typeof module!=='undefined')module.exports=api;else root.RepoScout=api;
+function issueLevel(issue) {
+  const labels = issue.labels.map(fold).filter(s => !/\b(priority|impact|severity|size|risk)\b/.test(s));
+  if (labels.some(s=>/\b(advanced|expert|hard|difficult)\b/.test(s))) return 'advanced';
+  if (labels.some(s=>/\b(intermediate|medium|good second issue|moderate)\b/.test(s))) return 'intermediate';
+  return labels.some(s=>/\b(good first issue|beginner|first timers?|easy|newcomer)\b/.test(s)) ? 'beginner' : 'unknown';
+}
+
+// Never treat reproduction snippets, negative scope or form boilerplate as requirements.
+function evidence(issue) {
+  const rows = [{source:'Title', text:issue.title}, ...issue.labels.map(text=>({source:'Label',text}))];
+  const ignored = /^(?:out of scope|non goals?|explicit exclusions?|not in scope|what not to do|pre submission|checklist|before submitting|submission check|pre flight|contribution guidelines?|affected ai provider|browser (?:and|&) operating system|environment|steps? to reproduce|reproduction|how to reproduce|examples?|sample (?:input|output|code)|screenshots?|logs?|additional (?:context|information)|code of conduct|project version|extension or project version)\b/;
+  let fence = '', skipDepth = 0, section = 'Description';
+  for (let line of issue.body.slice(0,65000).replace(/<!--[\s\S]*?(?:-->|$)/g,'').split(/\r?\n/)) {
+    line = line.trim();
+    if (fence) {
+      if (line.startsWith(fence) && !line.replace(/[\x60~]/g,'').trim()) fence = '';
+      continue;
+    }
+    const mark = line.match(/^(\x60{3,}|~{3,})/);
+    if (mark) { fence = mark[1]; continue; }
+    if (!line || line.startsWith('>')) continue;
+    const heading = line.match(/^(#{1,6})\s+(.+)/);
+    const bold = line.match(/^\*\*([^*]{2,65})\*\*[:\s]*(.*)$/);
+    if (heading || bold || /^.{1,40}:\s*$/.test(line)) {
+      const depth = heading ? heading[1].length : 6;
+      const name = (heading?.[2] || bold?.[1] || line).replace(/[*_:]/g,' ').trim();
+      if (skipDepth && depth > skipDepth) continue;
+      skipDepth = ignored.test(fold(name)) ? depth : 0;
+      section = name.slice(0,58);
+      if (heading || !bold) continue;
+      line = bold[2] || name;
+    }
+    if (skipDepth || /^(?:out of scope|non[- ]goals?|example|e\.g\.|not applicable)\b/i.test(line)) continue;
+    line = clean(line);
+    if (!line || /(?:removed|remove|redact|include|leak|contain).{0,30}(?:api keys|secrets|tokens|personal data)|\b(searched existing issues|read the contributing|agree to follow)\b/i.test(line)) continue;
+    rows.push({source:section,text:line.slice(0,600)});
+  }
+  // Explicit requirements take precedence over incidental mentions.
+  const weight = s => /^(Title|Label)$/.test(s) ? 0 : /skills?|acceptance|requirements?|tasks?|scope/i.test(s) ? 1 : 2;
+  return rows.map(row=>({...row,text:clean(row.text)})).sort((a,b)=>weight(a.source)-weight(b.source));
+}
+function clean(line) {
+  return line.replace(/!?\[([^\]]*)\]\([^)]*\)/g,'$1').replace(/(?:https?:\/\/|www\.)[^\s]+/gi,'')
+    .replace(/^\s*[-*]\s*\[[x ]\]\s*/i,'').replace(/[*\x60]/g,'').trim();
+}
+const patterns = new Map();
+function patternFor(terms) {
+  const key = JSON.stringify(terms);
+  if (!patterns.has(key)) {
+    if (patterns.size > 256) patterns.clear();
+    const parts = terms.map(t => (t.startsWith('.') ? '' : '(?<![a-z0-9])') +
+      t.replace(/[.*+?^$()|[\]{}\\]/g,'\\$&').replace(/ /g,'[ _-]'));
+    patterns.set(key,new RegExp('(?:'+parts.join('|')+')(?![a-z0-9])','i'));
+  }
+  return patterns.get(key);
+}
+function findSignal(rows, terms, exact) {
+  const re = patternFor(terms);
+  for (const row of rows) {
+    if (exact && row.source==='Label' && row.text.toLowerCase()===exact) return row;
+    if (exact?.length===1) continue;
+    const match = re.exec(row.text);
+    if (!match) continue;
+    const start = match.index;
+    if (/\b(?:without|no|exclude|excluding|out of scope|don't|not|avoid|do not)\b[^.;!?]{0,40}$/i.test(row.text.slice(0,start)) ||
+        /^\s+(?:is|are)\s+(?:out of scope|not required|excluded)/i.test(row.text.slice(start+match[0].length))) continue;
+    return {...row, term:match[0], text:(start>58?'…':'')+row.text.slice(Math.max(0,start-58),start+94)};
+  }
+  return null;
+}
+function profileFit(issue, rawProfile) {
+  const p = normalizeProfile(rawProfile), base = issue.baseScore ?? issue.score;
+  let adjustment = 0;
+  const level = issue.level || issueLevel(issue), rows = issue.evidence || evidence(issue);
+  const profileReasons = [], proofs = [];
+  if (p.experience !== 'any') {
+    if (level === p.experience) {
+      adjustment += 5;
+      profileReasons.push('Experience match: '+level+' (+5)');
+    } else if (level !== 'unknown') {
+      const penalty = p.experience==='beginner' && level==='advanced' ? -6 : -3;
+      adjustment += penalty;
+      profileReasons.push('Different difficulty label: '+level+' ('+penalty+')');
+    } else profileReasons.push('No explicit difficulty label');
+  }
+  const matched = [];
+  for (const skill of p.skills) {
+    const hit = findSignal(rows, Object.hasOwn(SKILL_ALIASES,skill) ? SKILL_ALIASES[skill] : [skill],skill);
+    if (hit) { matched.push(skill); proofs.push({...hit,kind:skill}); }
+  }
+  if (matched.length) {
+    const bonus = Math.min(9,matched.length*3);
+    adjustment += bonus;
+    profileReasons.push('Skill mentions: '+matched.join(', ')+' (+'+bonus+')');
+  } else if (p.skills.length) profileReasons.push('No matching skill mentions');
+  const interestHit = p.interest !== 'any' ? findSignal(rows, INTERESTS[p.interest]) : null;
+  if (p.interest !== 'any') {
+    if (interestHit) {
+      adjustment += 4;
+      profileReasons.push('Interest match: '+p.interest+' (+4)');
+      proofs.push({...interestHit,kind:p.interest});
+    } else profileReasons.push('No '+p.interest+' interest signal');
+  }
+  const categoryMatch = (!p.skills.length || matched.length>0) && (p.interest==='any' || !!interestHit);
+  const exactMatch = categoryMatch && (p.experience==='any' || level===p.experience);
+  return {...issue,level,baseScore:base,profileScore:adjustment,score:base+adjustment,profileReasons,
+    proofs,matched,categoryMatch,exactMatch};
+}
+function filterIssues(issues, options={}) {
+  const {query='',unassigned=true,starter=false,hideBlocked=true,sort='fit',profile={},exact=false,unknown=false} = options;
+  const q = query.trim().toLowerCase();
+  return issues.filter(x => (!unassigned || !x.assignees.length) && (!hideBlocked || !x.blocked) &&
+      (!starter || x.starter || x.help) &&
+      (!q || [x.repo,'#'+x.number,x.title,...x.labels,x.body].join(' ').toLowerCase().includes(q)))
+    .map(x=>profileFit(x,profile))
+    .filter(x=>!exact || x.exactMatch || (unknown && x.level==='unknown' && x.categoryMatch))
+    .sort((a,b)=>(sort==='recent'?0:b.score-a.score) || b.updated-a.updated || b.number-a.number);
+}
+function checklist(issue, repo, decision) {
+  const quote = s => String(s).replace(/[\r\n]+/g,' ').replace(/[\\\[\]<>\x60*_]/g,'\\$&');
+  const lines = [(decision?.stop ? '# Issue check — ' : '# Contribution checklist — ')+repo+' #'+issue.number, '', quote(issue.title),''];
+  if (issue.sample) lines.push('Fictional issue for practice.','');
+  else if (issue.replay) lines.push('Training replay from 30 December 2026. Check the original issue for current information.','');
+  else lines.push('https://github.com/'+repo+'/issues/'+issue.number,'');
+  if (decision) {
+    lines.push('## '+decision.label,decision.reason,decision.next,'');
+    for (const problem of decision.problems || []) lines.push('- '+quote(problem));
+    for (const link of decision.links || []) lines.push('- '+quote(link.name)+' — '+link.url);
+    if (decision.checked) lines.push('','Checked '+new Date(decision.checked).toISOString()+'. Recheck on GitHub before acting.');
+    lines.push('');
+  }
+  if (issue.profileReasons?.length) lines.push('## Profile match',...issue.profileReasons.map(x=>'- '+quote(x)),'');
+  for (const hit of issue.proofs || []) lines.push('> '+quote(hit.source)+' — '+quote(hit.text),'');
+  if (decision?.stop) return lines.concat('Pause here. Review the evidence or choose another issue.').join('\n');
+  lines.push('## Before starting','- [ ] Read the README and contribution guide.',
+    '- [ ] Confirm with maintainers that the issue is available and clarify the scope.',
+    '- [ ] Check the latest discussion and related pull requests.', '',
+    '## After approval', '- [ ] Reproduce the problem or document the requested change.');
+  if (issue.docs) lines.push('- [ ] Check commands, links and examples in the documentation.');
+  if (issue.proofs?.some(p=>p.kind==='frontend')) lines.push('- [ ] Check keyboard navigation and mobile layout. Capture the result.');
+  lines.push('- [ ] Make a focused change on a branch.','- [ ] Run the relevant tests and record the results.',
+    '- [ ] Follow the repository’s pull request instructions.');
+  if (decision?.draft) lines.push('','## Suggested comment · review before posting',decision.draft);
+  return lines.join('\n');
+}
+
+const api={parseTarget,parseRepo,repoList,normalize,filterIssues,normalizeProfile,hasProfile,profileFit,issueLevel,checklist};
+if(typeof module!=='undefined') module.exports=api; else root.RepoScout=api;
 })(typeof window!=='undefined'?window:globalThis);

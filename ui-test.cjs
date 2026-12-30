@@ -1,13 +1,170 @@
-// Lightweight DOM simulation for wiring tests; not a browser rendering test.
-const {test}=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
-function setup(fetch,storage){const html=fs.readFileSync(__dirname+'/index.html','utf8');class Element{constructor(){this.children=[];this.value='';this.checked=false;this.listeners={};this.classList={toggle(){}};}append(...xs){this.children.push(...xs);}replaceChildren(...xs){this.children=xs;}addEventListener(n,fn){this.listeners[n]=fn;}scrollIntoView(){}click(){return this.onclick?.();}get allText(){return [this.textContent,...this.children.map(x=>typeof x==='string'?x:x.allText)].filter(Boolean).join(' ');}}const elements={};for(const m of html.matchAll(/id="([^"]+)"/g))elements[m[1]]=new Element();elements.unassigned.checked=true;elements.hideBlocked.checked=true;elements.sort.value='fit';elements.repo.value='';const ctx={window:{innerWidth:1200,localStorage:storage},document:{getElementById:id=>elements[id],createElement:()=>new Element(),createTextNode:s=>s},URL,Date,fetch,Blob,setTimeout};vm.createContext(ctx);for(const m of html.matchAll(/<script>([\s\S]*?)<\/script>/g))vm.runInContext(m[1],ctx);return elements;}
-test('sample loads and filters; selected issue generates plan',()=>{let e=setup();e.demo.click();assert.equal(e.count.textContent,6);assert.equal(e.results.textContent,'4 of 6 issues');assert.match(e.issues.allText,/Clarify local setup steps/);assert.doesNotMatch(e.issues.allText,/intermittent sync failure/);e.hideBlocked.checked=false;e.hideBlocked.listeners.change();assert.equal(e.results.textContent,'5 of 6 issues');let button=e.issues.children[0].children.at(-1).children[0];button.click();assert.match(e.plan.allText,/Contribution checklist/);assert.match(e.plan.allText,/Confirm with maintainers/);});
-test('public API success displays returned issue and link',async()=>{let e=setup(async url=>{assert.match(url,/api\.github\.com\/repos\/datazip-inc\/olake-go\/issues/);return {ok:true,json:async()=>[{number:77,state:'open',title:'Mock live issue',labels:[],assignees:[],body:'Example',updated_at:new Date().toISOString()}]};});e.repo.value='datazip-inc/olake-go';await e.repoForm.listeners.submit({preventDefault(){}});assert.equal(e.count.textContent,1);assert.equal(e.source.textContent,'GitHub API');assert.match(e.issues.allText,/Mock live issue/);assert.equal(e.issues.children[0].children.at(-1).children[1].href,'https://github.com/datazip-inc/olake-go/issues/77');});
-test('API rate limit clears stale data and supports demo fallback',async()=>{let e=setup(async()=>({ok:false,status:403}));e.repo.value='datazip-inc/olake-go';await e.repoForm.listeners.submit({preventDefault(){}});assert.match(e.status.textContent,/rate-limited/);assert.equal(e.source.textContent,'No data');e.demo.click();assert.equal(e.source.textContent,'Sample data');});
+// Run the packaged scripts against small DOM and network doubles. These tests
+// catch wiring regressions, but rendering, focus and downloads need a browser.
+const {test}=require('node:test'),assert=require('node:assert/strict');
+const vm=require('node:vm'), fs=require('node:fs');
+const html=fs.readFileSync(__dirname+'/index.html','utf8');
+class Element {
+  constructor(tag='div'){
+    this.tagName=tag.toUpperCase();this.textContent='';this.children=[];this.attributes={};this.dataset={};
+    this.listeners={};this.value='';this.checked=false;this.open=false;this.hidden=false;
+    const names=new Set();
+    this.classList={toggle(n,force=!names.has(n)){if(force)names.add(n);else names.delete(n);return force;},remove:n=>names.delete(n)};
+  }
+  setAttribute(k,v){this.attributes[k]=v;}
+  addEventListener(k,f){this.listeners[k]=f;}
+  getContext(){const gradient=()=>({addColorStop(){}});return {fillRect(){},createLinearGradient:gradient,createRadialGradient:gradient};}
+  toDataURL(){return 'data:,';}
+  focus(){}
+  showModal(){this.open=true;}
+  close(){this.open=false;this.listeners.close?.();}
+  click(){if(!this.disabled)return this.onclick?.();}
+  remove(){if(this.parent)this.parent.children=this.parent.children.filter(n=>n!==this);}
+  append(...items){for(const x of items){x.remove();x.parent=this;this.children.push(x);}}
+  prepend(x){x.remove();x.parent=this;this.children.unshift(x);}
+  replaceChildren(...items){this.children=[];this.textContent='';this.append(...items);}
+  get flat(){return [this,...this.children.flatMap(n=>n.flat)];}
+  get text(){return this.flat.map(n=>n.textContent).join(' ');}
+  button(pattern){const b=this.flat.find(n=>n.tagName==='BUTTON'&&pattern.test(n.textContent));
+    assert(b,'Missing button '+pattern+' in '+this.text.slice(0,250));return b;}
+}
+function setup(request=async()=>{throw Error('unexpected network request');},store=new Map(),hash=''){
+  const e={requests:[],store};
+  for(const m of html.matchAll(/<([a-z0-9]+)\b([^<>]*\sid="([^"]+)"[^<>]*)>/gi)){
+    const n=e[m[3]]=new Element(m[1]);n.hidden=/\bhidden\b/.test(m[2]);n.checked=/\bchecked\b/.test(m[2]);
+  }
+  e.sort.value='fit';
+  const document={body:new Element('body'),getElementById:id=>e[id],querySelector:()=>new Element(),querySelectorAll:()=>[],createElement:tag=>new Element(tag)};
+  const ctx={document,URL,Date,Blob,AbortController,AbortSignal,clearTimeout,
+    setTimeout:(f,n)=>setTimeout(f,n).unref(),scrollTo(){},history:{replaceState(){}},
+    localStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)},
+    location:{hash,href:'https://example.org/RepoScout/?other=x'+hash,pathname:'/RepoScout/',search:''},
+    navigator:{clipboard:{writeText:async txt=>{e.copied=txt;}}},
+    fetch:async(url,opts)=>{e.requests.push(url);return request(url,opts);}
+  };
+  ctx.window=ctx;vm.createContext(ctx);
+  for(const m of html.matchAll(/<script>([\s\S]*?)<\/script>/g))vm.runInContext(m[1],ctx);
+  e.submit=value=>{e.repo.value=value;return e.repoForm.onsubmit({preventDefault(){}});};
+  e.set=(id,value)=>{e[id].value=value;e[id].onchange();};
+  return e;
+}
+const raw=(n=1,patch={})=>({number:n,title:'Fix bug '+n,labels:[],body:'Update the React interface.',state:'open',assignees:[],...patch});
+const reply=(data,status=200,link='')=>({ok:status===200,status,json:async()=>data,headers:{get:k=>k==='link'?link:''}});
+const tick=()=>new Promise(resolve=>setImmediate(resolve));
 
-test('pasted GitHub issue-list URL loads the correct repository',async()=>{let e=setup(async url=>{assert.match(url,/api\.github\.com\/repos\/quoppagames\/escape\.quoppa\.xyz\/issues\?/);return {ok:true,json:async()=>[]};});e.repo.value='https://github.com/quoppagames/escape.quoppa.xyz/issues';await e.repoForm.listeners.submit({preventDefault(){}});assert.equal(e.source.textContent,'GitHub API');assert.match(e.status.textContent,/quoppagames\/escape\.quoppa\.xyz/);});
-test('apply preferences reranks demo and displays reasons; reset restores general ranking',()=>{const e=setup();e.demo.click();assert.match(e.issues.children[0].allText,/Clarify local setup/);e.skills.value='React, TypeScript';e.interest.value='frontend';e.experience.value='any';e.applyProfile.click();assert.equal(e.profileMode.textContent,'Personalised ranking');assert.match(e.issues.children[0].allText,/Improve error message/);assert.match(e.issues.children[0].allText,/Skill mentions: react, typescript/);e.issues.children[0].children.at(-1).children[0].click();assert.match(e.plan.allText,/Profile match:/);e.resetProfile.click();assert.equal(e.profileMode.textContent,'General ranking');assert.match(e.issues.children[0].allText,/Clarify local setup/);assert.doesNotMatch(e.plan.allText,/Profile match:/);});
-test('preferences persist only locally, reload and reset work',()=>{const store=new Map();const storage={getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)};let a=setup(undefined,storage);a.skills.value='Python';a.interest.value='documentation';a.experience.value='intermediate';a.applyProfile.click();let b=setup(undefined,storage);assert.equal(b.skills.value,'python');assert.equal(b.interest.value,'documentation');assert.equal(b.experience.value,'intermediate');assert.equal(b.profileMode.textContent,'Personalised ranking');b.resetProfile.click();assert.equal(store.size,0);});
-test('first visit shows a clean welcome screen without loading sample or real issues',()=>{let requests=0;const e=setup(async()=>{requests++;throw Error('No request expected');});assert.equal(e.repo.value,'');assert.equal(e.workspace.hidden,true);assert.equal(e.welcome.hidden,false);assert.equal(e.startOver.hidden,true);assert.equal(e.count.textContent,'–');assert.equal(requests,0);e.demo.click();assert.equal(e.workspace.hidden,false);assert.equal(e.welcome.hidden,true);assert.equal(e.source.textContent,'Sample data');e.startOver.click();assert.equal(e.workspace.hidden,true);assert.equal(e.repo.value,'');assert.equal(e.welcome.hidden,false);});
-test('project discovery is opt-in and selected project loads its issues',async()=>{const urls=[];const e=setup(async url=>{urls.push(url);if(url.includes('/search/repositories'))return {ok:true,json:async()=>({items:[{full_name:'owner/project',description:'A sample project',language:'JavaScript',stargazers_count:42}]})};return {ok:true,json:async()=>[{number:1,state:'open',title:'Mock issue',labels:[],assignees:[],body:'Sample'}]};});assert.equal(urls.length,0);await e.discover.click();assert.match(urls[0],/search\/repositories\?q=/);assert.match(e.discoveryList.allText,/owner\/project/);await e.discoveryList.children[0].children[1].click();assert.match(urls[1],/repos\/owner\/project\/issues/);assert.equal(e.repo.value,'owner/project');assert.equal(e.workspace.hidden,false);assert.equal(e.count.textContent,1);});
-test('project discovery failures preserve the welcome screen and explain rate limits',async()=>{const e=setup(async()=>({ok:false,status:429}));await e.discover.click();assert.match(e.discoveryStatus.textContent,/rate-limited/);assert.equal(e.welcome.hidden,false);assert.equal(e.workspace.hidden,true);assert.equal(e.discover.disabled,false);});
+test('clean landing, no preload, invalid input stays local',async()=>{
+  const e=setup();assert.equal(e.repo.value,'');assert(e.workspace.hidden);assert(!e.welcome.hidden);
+  await e.submit('https://github.com.example.com/a/b');assert(!e.status.hidden);assert.equal(e.requests.length,0);
+});
+test('demo works offline with filters and a downloadable plan',async()=>{
+  const e=setup();e.demo.click();assert.equal(e.results.textContent,'4 of 6 issues');
+  assert.match(e.issues.text,/Clarify local setup/);assert.doesNotMatch(e.issues.text,/intermittent sync/);
+  e.hideBlocked.checked=false;e.hideBlocked.onchange();assert.equal(e.results.textContent,'5 of 6 issues');
+  await e.issues.button(/Build checklist/).click();assert.match(e.plan.text,/Before starting/);
+  await e.plan.button(/Copy Markdown/).click();assert.match(e.copied,/Fictional issue/);
+  assert.equal(e.requests.length,0);
+});
+test('preferences change rank, persist on this device and can be reset',()=>{
+  const store=new Map(),e=setup(undefined,store);e.demo.click();
+  e.set('skills','React, TypeScript');e.set('experience','advanced');e.set('interest','frontend');
+  assert.match(e.issues.children[0].text,/Improve error message/);
+  assert.match(e.issues.children[0].text,/Experience match/);
+  const other=setup(undefined,store);assert.equal(other.experience.value,'advanced');
+  assert.equal(setup().experience.value,'any');
+  other.resetProfile.click();assert.equal(store.size,0);
+});
+test('four-case replay switches from ranking to zero to one match without changing the level',async()=>{
+  const e=setup(undefined,new Map(),'#replay');e.set('experience','advanced');e.set('interest','frontend');
+  assert.equal(e.results.textContent,'4 of 4 issues');assert.match(e.issues.children[0].text,/#25/);
+  e.strict.click();assert.match(e.issues.text,/No matching issues/);
+  assert.match(e.issues.text,/2 unknown/);assert.match(e.issues.text,/2 intermediate/);
+  e.issues.button(/Include unknown/).click();assert.equal(e.results.textContent,'1 of 4 eligible');
+  assert.equal(e.strict.textContent,'Matching only (1)');assert.equal(e.experience.value,'advanced');
+  e.set('sort','recent');assert.equal(e.issues.children.length,1);assert.match(e.issues.text,/#25/);
+  await e.issues.button(/View snapshot/).click();assert.match(e.plan.text,/Related PR #30/);
+  assert.doesNotMatch(e.plan.text,/After approval/);assert.equal(e.requests.length,0);
+  e.close.click();e.set('interest','ai');assert.equal(e.results.textContent,'0 of 4 eligible');
+});
+test('choosing matching mode without a profile prompts once and applies it on confirmation',()=>{
+  const e=setup();e.demo.click();e.strict.click();assert(e.modal.open);
+  e.submitForm.click();assert(!e.formError.hidden);
+  e.set('interest','frontend');e.submitForm.click();assert(!e.modal.open);
+  assert.equal(e.strict.attributes['aria-pressed'],'true');assert.equal(e.results.textContent,'1 of 4 eligible');
+  e.resetProfile.click();assert.equal(e.results.textContent,'4 of 6 issues');
+});
+test('tour controls navigate to a source-linked restriction and offline replay',()=>{
+  const e=setup(undefined,new Map(),'#tour');assert(e.modal.open);
+  e.plan.button(/Pause/).click();e.plan.button(/Next/).click();e.plan.button(/Next/).click();
+  assert.match(e.plan.text,/Do not claim/);assert(e.plan.flat.some(x=>x.href?.endsWith('/issues/636')));
+  e.plan.button(/Next/).click();e.plan.button(/Try the replay/).click();
+  assert.equal(e.workTitle.textContent,'Four-issue replay');assert.equal(e.requests.length,0);
+});
+test('issue-list URL loads real repository path and no PRs, appends more pages without duplicates',async()=>{
+  const e=setup(async url=>url.includes('&page=2')?reply([raw(1),raw(2)]):reply([raw(),raw(13,{pull_request:{}})],200,'<next>; rel="next"'));
+  await e.submit('https://github.com/quoppagames/escape.quoppa.xyz/issues');
+  assert.match(e.requests[0],/quoppagames\/escape\.quoppa\.xyz\/issues\?/);
+  assert.match(e.summary.textContent,/1 open issues.*2 items examined/);
+  await e.more.button(/Load more/).click();assert.equal(e.issues.children.length,2);
+  assert(!e.more.children.length);assert(e.issues.flat.some(n=>n.href?.endsWith('/issues/2')));
+});
+test('pasted issue URL checks the specific number even when excluded by default filters',async()=>{
+  const e=setup(async url=>url.includes('/timeline')?reply([]):url.endsWith('/issues/42')?
+    reply(raw(42,{assignee:{login:'alice'}})):url.includes('/community')?reply({}):reply([raw(1)]));
+  await e.submit('https://github.com/a/b/issues/42');await tick();
+  assert.equal(e.dialogTitle.textContent,'a/b #42');assert.match(e.plan.text,/Assigned to @alice/);
+  assert.doesNotMatch(e.plan.text,/Suggested comment/);assert.match(e.issues.text,/Fix bug 1/);
+  assert.match(e.notice.textContent,/outside your current filters/);
+});
+test('an older response cannot replace the active project',async()=>{
+  let release;const slow=new Promise(resolve=>{release=resolve;});
+  const e=setup(url=>url.includes('old/')?slow:reply([raw(8)]));
+  const pending=e.submit('old/project');await e.submit('new/project');release(reply([raw(4)]));await pending;
+  assert.equal(e.workTitle.textContent,'new/project');assert.match(e.issues.text,/Fix bug 8/);assert.doesNotMatch(e.issues.text,/Fix bug 4/);
+});
+test('rate limits are actionable, retries work and stale results are cleared',async()=>{
+  let limit=false;const e=setup(()=>limit?reply({},429):reply([raw()]));
+  await e.submit('a/b');limit=true;await e.submit('x/y');
+  assert.match(e.errors.text,/rate-limited/);assert.doesNotMatch(e.issues.text,/Fix bug/);
+  limit=false;await e.errors.button(/Retry/).click();assert.match(e.issues.text,/Fix bug/);
+  e.startOver.click();e.demo.click();assert.match(e.issues.text,/Clarify local setup/);
+});
+test('project discovery is opt-in, uses only language, and shows three candidates per project',async()=>{
+  const e=setup(url=>url.includes('/search/issues')?reply({items:[1,2,3,4].map(i=>raw(i,{repository_url:'https://api.github.com/repos/a/b'})),total_count:4}):reply([raw()]));
+  e.discover.click();e.set('skills','MyPrivateSkill');e.language.value='Python';assert(!e.requests.length);
+  await e.submitForm.click();assert.match(decodeURIComponent(e.requests[0]),/language:Python/);
+  assert.doesNotMatch(e.requests.join(),/myprivateskill/i);assert.equal(e.issues.flat.filter(n=>n.tagName==='ARTICLE').length,3);
+  e.issues.button(/Show 1 more/).click();assert.equal(e.issues.flat.filter(n=>n.tagName==='ARTICLE').length,4);
+  await e.issues.button(/Explore repo/).click();assert.equal(e.workTitle.textContent,'a/b');
+});
+test('discovery failure offers retry and home without dropping the profile',async()=>{
+  const e=setup(()=>reply({},403));e.discover.click();e.set('experience','beginner');
+  await e.submitForm.click();assert.match(e.errors.text,/rate-limited/);assert(e.errors.button(/Retry/));
+  e.startOver.click();assert(!e.welcome.hidden);assert.equal(e.experience.value,'beginner');
+});
+test('shared list asks for review before loading, keeps duplicate numbers, shares only names',async()=>{
+  const e=setup(()=>reply([raw()]),new Map(),'#repos=A%2Fb%2Cc%2Fd');
+  assert(e.modal.open);assert.equal(e.requests.length,0);
+  await e.submitForm.click();assert.equal(e.requests.length,2);assert.equal(e.issues.children.length,2);
+  e.set('skills','testing');await e.tools.button(/Copy list/).click();
+  assert.equal(e.copied,'https://example.org/RepoScout/#repos=a%2Fb%2Cc%2Fd');
+  e.set('sort','recent');e.query.value='bug';e.strict.click();await e.tools.button(/Refresh/).click();
+  assert.equal(e.sort.value,'recent');assert.equal(e.query.value,'bug');assert.equal(e.strict.attributes['aria-pressed'],'true');
+});
+test('saved issues show status changes after reopening and support removal',async()=>{
+  const e=setup(url=>url.endsWith('/1')?reply(raw(1,{state:'closed'})):reply([raw()]));
+  await e.submit('a/b');e.issues.flat.find(n=>n.className==='bookmark').click();assert.equal(e.savedCount.textContent,1);
+  await e.saved.click();assert.match(e.issues.text,/Changed since saving: Closed/);
+  e.issues.flat.find(n=>n.className==='bookmark').click();assert(e.savedCount.hidden);assert.match(e.issues.text,/bookmark/);
+});
+test('loading saved issues uses bounded pages and isolates per-item errors',async()=>{
+  const items=Array.from({length:8},(_,i)=>({key:'x/y#'+(i+1),title:'item '+i,state:'preview'}));
+  const store=new Map([['reposcout.saved.v2',JSON.stringify(items)]]);
+  const e=setup(url=>url.endsWith('/2')?reply({},404):reply(raw(+url.split('/').pop())),store);
+  await e.saved.click();assert.equal(e.requests.length,6);assert.match(e.errors.text,/not found/);
+  await e.more.button(/Load more saved/).click();assert.equal(e.requests.length,8);
+  assert.equal(e.issues.children.length,7);e.errors.button(/Remove saved/).click();assert.equal(e.savedCount.textContent,7);
+});
+test('failure to read storage does not prevent an offline demo or profile changes',()=>{
+  const e=setup(undefined,{get(){throw Error('storage');},set(){throw Error('storage');}});
+  e.demo.click();e.set('experience','advanced');assert.match(e.toast.textContent,/storage is unavailable/);
+  assert.match(e.issues.children[0].text,/Improve error message/);
+});

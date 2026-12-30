@@ -1,0 +1,79 @@
+# How RepoScout works
+
+A browser reads public information from the [GitHub REST API](https://docs.github.com/en/rest/issues). The app has no account service, token field, hosted database, paid API or tracking script. Matching is rule-based. There is no language model in the request path.
+
+## Data flow
+
+```mermaid
+flowchart TD
+    A["Repository, issue or list"] --> B["Validate input"]
+    B --> C["Read GitHub issues"]
+    D["Optional language"] --> E["Search public issues"]
+    C --> F["Remove PRs and duplicates"]
+    E --> F
+    F --> G["Apply status and text filters"]
+    H["Local profile"] --> I["Score task evidence"]
+    G --> I
+    I --> J["Rank or filter"]
+    B --> K["Check selected issue"]
+    J --> K
+    K --> L["Read discussion and PRs"]
+    K --> M["Check contribution guide"]
+    L --> N["Decide next action"]
+    M --> N
+    N --> O["Report or checklist"]
+```
+
+| File | Responsibility |
+| --- | --- |
+| [core.js](../core.js) | Parse URLs, normalise issues, extract evidence, match preferences, build Markdown. |
+| [readiness.js](../readiness.js) | Interpret assignment, policy, PRs, claims and explicit restrictions independently of rank. |
+| [github.js](../github.js) | Read public data, handle timeouts and rate limits, check for missing pages and cache guides. |
+| [app.js](../app.js) | Manage the screen, filters, local storage, demos, clipboard, downloads and cancellation. |
+| [template.html](../template.html), [styles.css](../styles.css) | Accessible page structure and responsive styling. |
+| [landscape.js](../landscape.js), [art.js](../art.js) | Draw the welcome artwork and icons locally with Canvas. |
+| [build.py](../build.py) | Inline the sources and styles into a single portable HTML file. |
+
+## Search and matching
+
+Repository mode requests the most recently updated open items, up to 100 per page, and removes pull requests. **Items examined** includes PRs. Numbers in the UI describe loaded pages. An issue URL also checks the specific number, independently of page position.
+
+Discovery uses [GitHub issue search](https://docs.github.com/en/search-github/searching-on-github/searching-issues-and-pull-requests) for open, unassigned issues in non-archived projects. It excludes linked PRs using GitHub’s search qualifier and looks for at least one of the label variants in [github.js](../github.js), such as good first issue, help wanted and contribution welcome. It has no star threshold. A cross-reference can still surface during the detailed check. Discovery and comparison group results by repository and initially show up to three issues per group. **Load more** requests additional pages when available.
+
+By default, search hides assigned issues and ones marked blocked or in progress. Saved issues show those changes. Text search covers title, description, labels, number and repository name. Eligibility filters run before scoring. With Best fit, visible candidates with a known stop condition move below the other candidates. Recently updated ignores points for ordering.
+
+| Signal | Points |
+| --- | ---: |
+| Starter-friendly label | +4 |
+| Help or contribution label | +2 |
+| Documentation label | +1 |
+| No assignee / assigned | +2 / −5 |
+| Updated within 30 days / over 90 days ago | +1 / −2 |
+| Description under 80 characters | −1 |
+| Blocked, in progress or awaiting triage | −6 |
+| Experience matches | +5 |
+| Different experience / beginner viewing advanced | −3 / −6 |
+| Each matched skill, up to three | +3 |
+| Matching interest | +4 |
+
+Explicit experience labels such as Medium take precedence over general starter labels. Unspecified difficulty contributes zero. Skill and interest detection prioritises task titles, labels and requirements, then considers descriptions. It skips common forms, quoted text, fenced examples, link destinations and excluded sections. The [evidence rules](../core.js) are English heuristics. Unusual label names, sarcasm, negation and unrelated mentions can still mislead them.
+
+## Checks and their limits
+
+A fresh check fetches the current issue and reads the [timeline](https://docs.github.com/en/rest/issues/timeline) and contribution guide. A recent report may be reused for 30 seconds, and guides for five minutes. **Recheck now** bypasses both. At most 100 timeline events are examined. Missing comments, a truncated response or a changed guide prevent a positive eligibility result. An explicit stop can still be shown with a warning about the missing data.
+
+The code compares reviewed guide file revisions before using project-specific assignment instructions. The rules refer to these snapshots.
+
+- [AI Context Companion](https://github.com/vib3withsimran/AI-Context-Companion/blob/65108e903a534883e5363afadb76f1b81691f041/CONTRIBUTING.md#L19-L24) requires a ready label and has eligibility conditions.
+- [OpenTelemetry Explorer](https://github.com/open-telemetry/opentelemetry-ecosystem-explorer/blob/6f751aa438cf42f2991e8542ad8494dacfd9c39d/CONTRIBUTING.md#L39-L45) uses a contribution welcome label.
+- [Zulip](https://github.com/zulip/zulip/blob/58e0e8b51864649630a5bbc5d26137645b1ad67f/CONTRIBUTING.md#L400-L407) uses help wanted and a claim bot.
+
+For other projects, inspect the linked contribution guide manually. RepoScout does not know your identity, assignment quota or eligibility. Some PRs and claims have no visible reference in the issue timeline. A reference may cover only part of a task. Confirm scope with the maintainer.
+
+## Data boundaries
+
+Profile preferences and saved issue keys, titles and basic status stay in browser storage. A shared list contains only public repository names in its URL fragment. Opening it asks the recipient to review the names before calling GitHub. Sharing an exported report can reveal matched skills and selected preferences. Read it before forwarding.
+
+Public lookups send repository paths, requested issue numbers, search qualifiers and any optional language directly to GitHub. The app omits credentials. [GitHub applies request limits](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api) to anonymous clients, including shared connections. The app shows a retry option when calls fail. Private repositories are unsupported. Profiles are local to a browser origin, so use separate browser profiles on a shared device.
+
+The client boundary in [github.js](../github.js) allows a future service to replace public reads. Hosted accounts, team persistence, billing, background monitoring and automatic assignment are outside this release.

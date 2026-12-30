@@ -1,94 +1,1717 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>RepoScout — Find your first contribution</title><style>
-:root{font-family:system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:#e4e9e8;background:#0d1718;font-size:14px;--line:#293939;--panel:#142222;--muted:#97aaa9;--accent:#91edbf}*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0}button,input,select{font:inherit}button,a,input,select{outline-offset:4px}a{color:var(--accent)}button{cursor:pointer}button:disabled{opacity:.55;cursor:wait}.shell{max-width:1180px;margin:auto;padding:28px 28px 60px}header{display:flex;justify-content:space-between;align-items:center;padding-bottom:26px;border-bottom:1px solid var(--line)}.brand{display:flex;gap:11px;align-items:center;font-size:19px;font-weight:750;letter-spacing:-.7px}.mark{display:grid;place-items:center;width:35px;height:35px;background:var(--accent);color:#103127;border-radius:10px;font-size:22px}.meta{color:var(--muted);font-size:12px}.hero{padding:38px 0 26px;max-width:760px}.welcome-mode .hero{max-width:820px;margin:0 auto;text-align:center;padding:64px 0 28px}.welcome-mode .hero p{max-width:650px;margin:auto;font-size:16px}.welcome-mode .search{max-width:820px;margin:0 auto}.welcome-mode .status{max-width:820px;margin:11px auto 16px}.welcome-card{max-width:820px;margin:0 auto;padding:24px}.welcome-options{display:grid;grid-template-columns:1fr 1fr;gap:24px}.welcome-options h2{font-size:18px;margin:0 0 8px}.welcome-options p{font-size:14px;margin:0 0 16px}.welcome-options>div+div{border-left:1px solid var(--line);padding-left:24px}.discover-results{margin-top:22px;border-top:1px solid var(--line);padding-top:14px}.discover-results h2{margin-bottom:6px}.discover-item{display:flex;gap:12px;justify-content:space-between;align-items:center;padding:12px 0;border-top:1px solid var(--line)}.discover-item:first-child{border-top:0}.discover-item strong{overflow-wrap:anywhere}.discover-info{min-width:0;flex:1}.discover-item p{font-size:13px;margin:4px 0}.discover-item button{flex-shrink:0}.discovery-note{font-size:12px;margin:9px 0}.welcome-footer{max-width:820px;margin:18px auto 0;text-align:center;font-size:13px}.header-actions{display:flex;gap:12px;align-items:center}.header-actions button{padding:8px 13px}.welcome-mode h1{font-size:clamp(36px,5vw,58px)}h1{font-size:clamp(30px,4.5vw,52px);line-height:1.08;letter-spacing:-2px;margin:0 0 12px}p{line-height:1.6;margin:0;color:var(--muted)}.search{display:flex;gap:10px;flex-wrap:wrap}.input{background:#0e191a;color:#f3f6f6;border:1px solid #3b5151;border-radius:8px;padding:12px;min-width:0}.search input{flex:1;min-width:220px}.primary,.secondary{border-radius:8px;padding:11px 16px;font-weight:650;border:1px solid var(--line)}.primary{background:var(--accent);color:#102a22;border-color:var(--accent)}.secondary{background:#1b2c2c;color:#e5eeee}.status{font-size:13px;margin:11px 0 17px;min-height:22px}.error{color:#ffb8a8}.profile{margin:0 0 18px}.profile .heading{margin-bottom:8px}.profile-grid{display:grid;grid-template-columns:1fr 1.55fr 1fr;gap:12px;margin:15px 0}.profile-field{display:flex;flex-direction:column;gap:6px;min-width:0}.profile-field label{font-size:13px;color:#c8d7d4}.profile-field .input{width:100%;padding:10px}.profile-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.profile-actions .primary,.profile-actions .secondary{padding:8px 13px}.profile-status{font-size:13px;color:var(--muted);line-height:1.45;flex:1}.profile-match{color:#b9edce;font-size:12px;line-height:1.5;margin:5px 0 11px}.profile-match strong{font-weight:650}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:24px}.stat{border:1px solid var(--line);background:var(--panel);border-radius:12px;padding:16px}.stat b{display:block;font-size:28px;margin:4px 0 0;font-weight:650}.stat span{color:var(--muted);font-size:12px}.layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,340px);gap:18px;align-items:start}.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px}.heading{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:16px}h2{font-size:16px;margin:0;letter-spacing:-.25px}.filters{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding-bottom:14px;border-bottom:1px solid var(--line)}.filters input[type=search]{flex:1;min-width:130px;width:180px;padding:9px}.filters select{padding:9px}.checks{display:flex;gap:17px;flex-wrap:wrap;padding:13px 0;color:var(--muted);font-size:13px}input[type=checkbox]{accent-color:#91edbf;vertical-align:middle}.issue{padding:15px 0;border-top:1px solid var(--line)}.issue-top{display:flex;align-items:flex-start;gap:10px}.issue-name{flex:1;min-width:0;font-weight:650;font-size:15px;overflow-wrap:anywhere}.issue-number{color:var(--muted);font-size:12px;display:inline-block;margin-right:5px;font-weight:400}.score{font-size:12px;white-space:nowrap;color:var(--accent);border:1px solid #355647;border-radius:6px;padding:4px 7px}.labels{display:flex;flex-wrap:wrap;gap:5px;margin:9px 0}.tag{font-size:11px;background:#223536;border-radius:5px;padding:3px 7px;color:#bacdca}.reason{font-size:12px;color:var(--muted);line-height:1.5;margin:5px 0 11px}.actions{display:flex;gap:12px;align-items:center}.actions button{padding:7px 10px;font-size:12px}.actions a{font-size:12px}.detail h3{font-size:17px;margin:14px 0 10px;overflow-wrap:anywhere}.detail ol{padding-left:20px;color:#d5e0dd;font-size:13px;line-height:1.7}.detail p{font-size:13px}.detail pre{font:12px/1.6 system-ui;white-space:pre-wrap;background:#0e191a;padding:12px;border-radius:8px;border:1px solid var(--line);overflow-wrap:anywhere}.detail{position:sticky;top:16px}.note{font-size:12px;margin-top:16px}.empty{padding:22px 4px}.hidden{display:none}.linkbtn{border:0;background:none;padding:0;color:var(--accent);text-decoration:underline}.pill{font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:99px;padding:5px 9px;white-space:nowrap}@media(max-width:760px){.shell{padding:19px 14px 40px}.layout{grid-template-columns:1fr}.detail{position:static}.profile-grid{grid-template-columns:1fr}.stats{gap:7px}.stat{padding:11px}.stat b{font-size:23px}.hero{padding-top:28px}.welcome-mode .hero{padding-top:44px}.welcome-card{padding:17px}.welcome-options{grid-template-columns:1fr;gap:18px}.welcome-options>div+div{border-left:0;border-top:1px solid var(--line);padding-left:0;padding-top:18px}.discover-item{align-items:flex-start}.discover-item button{padding:8px 10px}.meta{display:none}.search input{flex-basis:100%}.panel{padding:12px}}
-</style></head><body><main class="shell welcome-mode" id="app"><header><div class="brand"><span class="mark" aria-hidden="true">↗</span>RepoScout</div><div class="header-actions"><span class="meta">Open-source contribution finder</span><button type="button" class="secondary" id="startOver" hidden>Start over</button></div></header><section class="hero"><h1 id="heroTitle">Find your next open-source contribution.</h1><p id="heroDescription">Welcome to RepoScout. Discover projects, find issues that match your skills, and build a plan for your next pull request.</p></section><form id="repoForm" class="search"><input class="input" id="repo" aria-label="GitHub repository" placeholder="Paste a GitHub repository URL or owner/repository" required><button class="primary" id="load" type="submit">Explore repository</button></form><p id="status" class="status" role="status" aria-live="polite"></p><section class="panel welcome-card" id="welcome" aria-label="Getting started"><div class="welcome-options"><div><h2>Don't have a repository in mind?</h2><p>Discover public projects on GitHub marked with the good-first-issue topic.</p><button type="button" class="primary" id="discover">Find a project</button></div><div><h2>Just exploring?</h2><p>Try a fictional dataset to see how issue matching and contribution checklists work, without a GitHub request.</p><button type="button" class="secondary" id="demo">Try demo</button></div></div><div id="discoveryPanel" class="discover-results" hidden><h2>Explore projects</h2><p id="discoveryStatus" class="discovery-note" role="status"></p><div id="discoveryList"></div><p class="discovery-note"><a href="https://github.com/topics/good-first-issue" target="_blank" rel="noopener noreferrer">Browse the topic on GitHub</a>. Check each project's contributing guide and issue availability.</p></div></section><p class="welcome-footer" id="welcomeFooter">No account required · Your profile preferences stay in your browser</p><div id="workspace" hidden><section class="panel profile" aria-label="Contributor profile"><div class="heading"><h2>Personalise your shortlist</h2><span class="pill" id="profileMode">General ranking</span></div><p>Optional: tell us what you are comfortable with. Matching uses the issue's labels, title and description, not your GitHub identity.</p><div class="profile-grid"><div class="profile-field"><label for="experience">Experience level</label><select class="input" id="experience"><option value="any">Any level</option><option value="beginner">Beginner</option><option value="intermediate">Intermediate</option><option value="advanced">Advanced</option></select></div><div class="profile-field"><label for="skills">Skills (comma separated)</label><input class="input" id="skills" placeholder="React, TypeScript, Python" maxlength="600"></div><div class="profile-field"><label for="interest">Contribution interest</label><select class="input" id="interest"><option value="any">Any interest</option><option value="frontend">Frontend</option><option value="backend">Backend</option><option value="documentation">Documentation</option><option value="testing">Testing</option><option value="ai">AI / ML</option><option value="devops">DevOps</option><option value="design">Design / UX</option></select></div></div><div class="profile-actions"><button type="button" class="primary" id="applyProfile">Apply profile</button><button type="button" class="secondary" id="resetProfile">Reset</button><p class="profile-status" id="profileStatus" role="status">No account needed. Preferences stay in this browser.</p></div></section><section class="stats" aria-label="Issue summary"><div class="stat"><span>Open issues loaded</span><b id="count">–</b></div><div class="stat"><span>Unassigned</span><b id="free">–</b></div><div class="stat"><span>Starter / help labels</span><b id="starterCount">–</b></div></section><div class="layout"><section class="panel"><div class="heading"><h2>Issue shortlist</h2><span class="pill" id="source">No data</span></div><div class="filters"><input type="search" class="input" id="query" placeholder="Search titles, labels…" aria-label="Search issues"><select class="input" id="sort" aria-label="Sort issues"><option value="fit">Best fit</option><option value="recent">Recently updated</option></select></div><div class="checks"><label><input id="unassigned" type="checkbox" checked> Unassigned only</label><label><input id="starter" type="checkbox"> Starter / help labels only</label><label><input id="hideBlocked" type="checkbox" checked> Hide blocked / triage</label></div><p id="results" class="meta"></p><div id="issues"></div></section><aside class="panel detail" id="detail"><h2>Contribution plan</h2><div id="plan"><p class="empty">Choose an issue to generate a practical checklist and a draft comment.</p></div></aside></div><p class="note">Fit is a transparent heuristic based on issue metadata and optional preferences, not a measure of your ability or a guarantee of difficulty. Unassigned does not mean available. Always read the discussion and confirm with maintainers. Public API results are limited to the 100 most recently updated open items (including PRs, which are excluded after loading).</p></div></main><script>(function(root){
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#081314">
+<title>RepoScout · Find your next contribution</title>
+<meta name="description" content="Find open-source issues that match your skills, check claims and pull requests, and plan your contribution. Explore one GitHub repository or compare a list.">
+<meta property="og:title" content="RepoScout · Find your next contribution">
+<meta property="og:description" content="Match a public GitHub issue to your skills and check the discussion, assignment and pull requests before you start.">
+<meta property="og:type" content="website">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src https://api.github.com; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230a1717'/%3E%3Cpath d='M5 16L9 6h4l1 4h4l1-4h4l4 10M8 15h16' fill='%2382ecc0' stroke='%2382ecc0' stroke-width='2'/%3E%3Cpath d='M15 20a6 6 0 1 0-12 0a6 6 0 1 0 12 0m14 0a6 6 0 1 0-12 0a6 6 0 1 0 12 0' stroke='%2382ecc0' stroke-width='3' fill='%230a1717'/%3E%3C/svg%3E">
+<style>
+:root {
+  color-scheme: dark;
+  --bg:#081314; --panel:#101f21; --edge:#24393a; --soft:#152829;
+  --text:#f1f8f6; --muted:#abc0be; --mint:#85edb7; --sun:#ffc177;
+  --rose:#ffa299; --lilac:#cbb6ff;
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+  background:var(--bg); color:var(--text); line-height:1.5;
+}
+* {box-sizing:border-box}
+[hidden]{display:none!important}
+body {margin:0;min-height:100svh;display:flex;flex-direction:column}
+body:has(dialog[open]){overflow:hidden}
+main {flex:1}
+.wrap {width:min(88%,1160px);margin-inline:auto}
+h1,h2,h3,p {margin:0}
+h1,h2,h3,strong {line-height:1.2;letter-spacing:-.025em}
+p {color:var(--muted);overflow-wrap:anywhere}
+a {color:var(--mint);text-decoration:none}
+a:hover,.link:hover{text-decoration:underline;text-underline-offset:4px}
+button,input,select,textarea {font:inherit;color:inherit;min-width:0}
+button,a,input,select,textarea {touch-action:manipulation}
+button,a {transition:color .15s, background-color .15s, border-color .15s}
+button,.code,.primary,.soft,.plain,.path,.link {
+  cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:.53rem;
+  border-radius:9px;border:1px solid transparent;font-weight:600;font-size:.9375rem;line-height:1.3;
+  background:transparent;padding:.67rem 1rem;min-height:42px;
+}
+button:disabled {cursor:default;opacity:.6}
+.primary,.primary:hover {color:#09221c;background:var(--mint);font-weight:700;text-decoration:none}
+.primary:hover:enabled,a.primary:hover {background:#a0facb}
+.soft,.code,.close {background:var(--soft);border-color:#32494a;color:var(--text)}
+.soft:hover:enabled,.code:hover,.close:hover,a.soft:hover {background:#1e3535;border-color:#486564;text-decoration:none}
+.plain,.link {padding:.2rem 0;min-height:32px;border:0;border-radius:4px}
+.link {color:var(--mint);font-size:.875rem}
+.plain {color:#c2d0cf}
+.plain:hover {color:var(--text)}
+:focus-visible {outline:3px solid #a5c7ff;outline-offset:3px}
+[tabindex="-1"]:focus {outline:none}
+.skip {position:absolute;top:-100px;z-index:10;background:var(--panel);padding:1rem}
+.skip:focus{top:0}
+header {border-bottom:1px solid #1a2b2c}
+nav,.navlinks,.row,.dialogtop,.actions,footer,.worktop,.tags {display:flex;align-items:center;gap:.75rem;flex-wrap:wrap}
+nav,.row,.worktop,footer,.dialogtop {justify-content:space-between}
+nav {height:78px;flex-wrap:nowrap}
+.brand {color:var(--text);font-size:1.4rem;font-weight:760;letter-spacing:-.05em;gap:11px}
+canvas {display:block;image-rendering:pixelated}
+.brand canvas {width:42px;height:32px}
+.navlinks {gap:clamp(16px,2.4vw,36px);flex-wrap:nowrap}
+.navlinks button,.navlinks a {font-size:.9rem;white-space:nowrap}
+.navlinks .code {padding:.48rem .85rem;min-height:38px;background:none}
+#savedCount{color:var(--mint);font-variant-numeric:tabular-nums}
+i[data-icon] {display:inline-block;line-height:0;flex-shrink:0}
+i[data-icon] canvas {width:18px;height:18px}
+#profileBtn.active {color:var(--mint)}
+.hero {position:relative;isolation:isolate;overflow:hidden}
+#landscape {position:absolute;z-index:-1;top:0;right:0;height:100%;width:clamp(660px,64%,1100px);object-fit:fill}
+.hero:after {position:absolute;inset:0;z-index:-1;content:"";background:linear-gradient(90deg,var(--bg) 25%,transparent 59%);pointer-events:none}
+.hero .wrap {display:flex;align-items:center;min-height:clamp(470px,39vw,585px);padding:68px 0 76px}
+.intro {width:51%;max-width:590px}
+.intro h1 {font-size:clamp(3.15rem,5.1vw,4.85rem);letter-spacing:-.061em;line-height:1.035;font-weight:720}
+.intro h1 span {color:var(--mint)}
+.intro>p:not(#status) {color:#b8cac8;margin:22px 0 30px;max-width:460px;font-size:1.16rem;line-height:1.56;letter-spacing:-.01em}
+.repoform {display:flex;align-items:center;gap:8px;padding:7px 7px 7px 19px;background:#101f21;
+  border:1px solid #3a5453;box-shadow:0 8px 20px #03090940;border-radius:14px}
+.repoform:focus-within {border-color:var(--mint);box-shadow:0 0 0 3px #85edb71d}
+input:not([type=checkbox]),select,textarea {display:block;width:100%;min-height:44px;padding:10px 12px;
+  background:#0a1719;border:1px solid #324748;border-radius:8px;font-size:1rem}
+input:not([type=checkbox]):focus,select:focus,textarea:focus {outline:none;border-color:var(--mint);box-shadow:0 0 0 2px #85edb723}
+input::placeholder,textarea::placeholder {color:#92a9a6;opacity:1}
+input#repo,input#repo:focus {background:transparent;box-shadow:none;border:0;flex:1;padding-inline:6px;outline:none}
+.repoform .primary {min-height:46px;padding-inline:24px;font-size:1rem}
+#homeNote,#status {margin:14px 0 0;min-height:20px;font-size:.875rem;color:#91aaa7}
+#status.error,.error {color:var(--rose)}
+code {font: .875rem ui-monospace,monospace; color:#bfd2cf}
+.paths {display:grid;grid-template-columns:repeat(3,1fr);gap:20px;margin:8px auto 52px}
+.path {text-align:left;gap:20px;background:linear-gradient(120deg,#122425,#0e1e1f);border:1px solid var(--edge);
+  padding:clamp(20px,2vw,31px);border-radius:16px;align-items:center;justify-content:start;min-height:140px}
+.path:hover {border-color:#599380;background:#142b2a}
+.path canvas {width:54px;height:54px;flex-shrink:0}
+.pathtext {display:grid;gap:7px}
+.pathtext strong {font-size:1.125rem;font-weight:650}
+.pathtext span {font-size:.95rem;color:var(--muted);font-weight:400;line-height:1.45}
+footer {border-top:1px solid var(--edge);min-height:78px;padding:18px 0;color:#90a8a6;font-size:.875rem}
+footer .plain {font-size:inherit}
+footer span {margin-inline:6px}
+#workspace {padding:32px 0 52px}
+.worktop {gap:18px;margin-bottom:26px}
+.workname {max-width:100%;overflow-wrap:anywhere}
+.workname h1 {font-size:clamp(1.65rem,2.7vw,2.1rem);margin:6px 0 10px;letter-spacing:-.045em}
+.actions,.tags {gap:9px}
+.tools {gap:9px}
+.sub,small {font-size:.875rem;color:var(--muted);line-height:1.5;font-weight:400}
+#notice,.warning,.tip,#filterHint {padding:12px 16px;background:#12292a;color:#b9e9d7;border:1px solid #254643;font-size:.9375rem;border-radius:10px;overflow-wrap:anywhere;margin:0 0 18px}
+.warning {color:#ffcf94;background:#322919;border-color:#51412c}
+#errors a {display:inline-block;margin-left:8px}
+.layout {display:grid;grid-template-columns:265px minmax(0,1fr);gap:28px;align-items:start}
+.panel,.issue,.empty,.project {background:var(--panel);border:1px solid var(--edge);border-radius:15px}
+.rail {padding:20px}
+h2 {font-size:1.21rem}
+h3 {font-size:1.08rem;line-height:1.36;overflow-wrap:anywhere}
+.railhead {padding-bottom:12px;border-bottom:1px solid var(--edge);gap:6px}
+#toggleFilters {display:none}
+label,legend {font-size:.9375rem;font-weight:600}
+label:not(:has(input)) {display:block;margin:16px 0 6px}
+select {appearance:none;padding-right:32px;background-image:linear-gradient(45deg,transparent 50%,#afc8c6 50%),linear-gradient(135deg,#afc8c6 50%,transparent 50%);
+background-position:calc(100% - 17px) 51%,calc(100% - 12px) 51%;background-size:5px 5px;background-repeat:no-repeat;cursor:pointer}
+#profileHint:not(:empty) {margin-top:8px;color:var(--sun)}
+#resetProfile {margin-top:8px}
+.checks {margin:18px 0;border:0;padding:0;display:grid;gap:10px}
+legend {margin-bottom:10px;padding:0}
+label:has(input) {display:flex;align-items:center;gap:9px;cursor:pointer;font-weight:400;color:#d1dfdd;font-size:.91rem}
+input[type=checkbox] {margin:0;accent-color:var(--mint);width:16px;height:16px;cursor:pointer}
+.searchbar {display:grid;grid-template-columns:1fr 185px}
+.modes {margin:16px 0}
+.seg {display:flex;gap:4px;padding:4px;border-radius:9px;background:var(--panel);border:1px solid var(--edge)}
+.seg button {color:var(--muted);padding:7px 12px;min-height:34px;font-size:.9rem;border-radius:6px;white-space:nowrap}
+.seg button[aria-pressed=true] {background:#234238;color:#99f3c1}
+#filterHint {margin-top:14px}
+#unknownRow {margin-bottom:16px}
+.issue,.empty {margin-bottom:14px;padding:20px 22px}
+.issue {position:relative}
+.issue[data-saved=true] {border-color:#44695c}
+.issue .eyebrow {padding-right:38px}
+.eyebrow {font:500 .85rem/1.55 ui-monospace, monospace;color:#a2bcb8;overflow-wrap:anywhere}
+.issue h3 {margin:7px 0 12px;padding-right:24px;font-size:1.13rem}
+.bookmark {position:absolute;right:14px;top:13px;border:1px solid var(--edge);padding:8px;min-height:36px}
+.bookmark:hover {background:var(--soft)}
+.tags {margin:10px 0;gap:7px}
+.tag {display:inline-block;border-radius:6px;padding:4px 9px;font-size:.8125rem;line-height:1.4;background:#1c3234;color:#c8dbd9;overflow-wrap:anywhere}
+.ok,.fit {color:#91ebba;background:#19392e}
+.bad {color:#ffafa6;background:#412428}
+.warn {color:#ffd092;background:#3a3020}
+.neutral {color:#c4d6d4;background:#203333}
+.level {color:#d8c4ff;background:#2a253e}
+.issue p {font-size:.9375rem;margin-top:6px}
+.issuefoot {margin-top:13px}
+.issuefoot .soft {min-height:37px;padding:.53rem .9rem;font-size:.9rem}
+details {margin:13px 0 0;font-size:.92rem;color:var(--muted)}
+summary {cursor:pointer;color:var(--mint);font-weight:600}
+details p,details ul {margin:8px 0}
+ul {padding-left:20px}
+li {overflow-wrap:anywhere;margin:4px 0}
+details blockquote {margin:9px 0;padding-left:12px;border-left:2px solid #44665e;overflow-wrap:anywhere}
+.project {padding:16px;margin:16px 0;background:#0c191a}
+.project .row h2 {font-size:1.04rem;overflow-wrap:anywhere}
+.project>.row:first-child {margin-bottom:14px}
+.project .issue {margin-bottom:9px}
+.empty p {margin:10px 0}
+#more {display:grid;justify-items:center;gap:12px;margin:10px 0;text-align:center}
+dialog {background:#101f21;color:var(--text);border:1px solid #35504d;border-radius:18px;width:min(92vw,505px);
+  max-height:90svh;padding:0 25px 26px;overscroll-behavior:contain;box-shadow:0 30px 130px #030709b0}
+dialog.wide {width:min(92vw,665px)}
+dialog::backdrop {background:#020b0ccc;backdrop-filter:blur(5px)}
+.dialogtop {padding:20px 0 14px;border-bottom:1px solid var(--edge);position:sticky;top:0;background:#101f21;z-index:2;flex-wrap:nowrap}
+.dialogtop h2 {overflow-wrap:anywhere}
+.tour {margin:22px 0 10px;min-height:206px}
+.tour h3 {font-size:1.45rem;margin:12px 0}
+.tour .tag {font-weight:600}
+#filterHint,#notice,.callout,blockquote,.sub,.warning,#formError {overflow-wrap:anywhere}
+dialog .close {flex-shrink:0}
+.close {font-size:1.55rem;line-height:1;padding:0 8px;min-height:34px}
+#formBlurb,#formError {margin:16px 0}
+#submitForm {width:100%}
+#plan {padding-top:18px}
+#plan h3 {margin:10px 0}
+#plan p,.tip {margin:12px 0}
+#plan .actions {margin:14px 0}
+#plan .actions a:not(.soft):not(.primary) {font-size:.94rem;margin-right:6px}
+#plan pre {white-space:pre-wrap;overflow-wrap:anywhere;font: .9rem/1.58 ui-monospace,monospace;color:#c1d8d4}
+#plan .callout {padding:16px;border-radius:12px;margin:16px 0}
+#plan .callout p {color:inherit;margin:6px 0 0}
+#toast {position:fixed;z-index:20;bottom:22px;left:50%;transform:translateX(-50%);background:#1b3832;
+  padding:12px 20px;border:1px solid #5c877e;border-radius:12px;box-shadow:0 6px 30px #0006;width:max-content;max-width:90vw}
+@media(min-width:1750px){#landscape{right:calc(50% - 900px);mask-image:linear-gradient(to left,transparent,#000 15%)}}
+@media(max-width:1100px){
+ .wrap{width:92%}.path{gap:14px;padding:19px}.path canvas{width:44px;height:44px}
+ .intro{width:53%}.intro>p:not(#status){max-width:400px;font-size:1.07rem}
+ .layout{gap:18px;grid-template-columns:245px minmax(0,1fr)}.rail{padding:16px}
+ .paths{gap:12px}.repoform .primary{padding-inline:16px}
+ #landscape{width:66%;height:95%}.hero:after{background:linear-gradient(90deg,var(--bg) 30%,transparent 64%)}
+}
+@media(max-width:860px){
+ .layout{display:block}.rail{margin-bottom:16px;padding:14px}.railhead{border-bottom:0;padding:0}
+ #toggleFilters{display:inline-flex;padding:7px 11px;min-height:34px;font-size:.875rem}
+ #rail:not(.expanded) #filterContent{display:none}
+ .railhead h2{margin-right:auto}.railhead{gap:18px}
+ .hero .wrap {min-height:420px;padding:50px 0 62px}
+ .intro h1 {font-size:clamp(2.55rem,6.05vw,3.6rem)}
+ .intro {width:57%}.intro>p:not(#status){max-width:335px}
+ #landscape{right:-8%;width:76%;height:100%}
+ .path {align-items:start;flex-direction:column}
+ .path canvas {width:40px;height:40px}
+ .repoform{padding:6px 6px 6px 10px;gap:2px}
+ .repoform i{display:none}
+}
+@media(max-width:680px){
+ .wrap{width:90%}nav{height:65px}.brand{font-size:1.15rem;gap:7px}.brand canvas{width:32px;height:25px}
+ .navlinks {gap:16px}.navlinks button,.navlinks a{font-size:.875rem;gap:4px}
+ .navlinks button i,.navlinks .code{display:none}
+ .hero {display:flex;flex-direction:column}
+ .hero .wrap {min-height:0;padding:24px 0 30px;display:block;position:relative}
+ .intro{width:100%;margin:auto}
+ .intro h1{font-size:clamp(2.7rem,10vw,3.6rem)}
+ .intro>p:not(#status){max-width:480px;margin:14px 0 20px;font-size:1rem}
+ #landscape{position:relative;width:122%;height:auto;margin:-3% 0 -13% -22%;right:auto;mask-image:linear-gradient(90deg,transparent,#000 30%)}
+ .hero:after{display:none}
+ .repoform .primary{padding-inline:14px;min-height:43px;font-size:.94rem}
+ #homeNote,#status{margin-top:10px;font-size:.82rem}
+ #homeNote code{font-size:.8rem}
+ .paths{grid-template-columns:1fr;gap:12px;margin:6px auto 32px}
+ .path{flex-direction:row;align-items:center;min-height:0;gap:17px;padding:18px;border-radius:13px}
+ .pathtext strong {font-size:1.06rem}.pathtext{gap:4px}.pathtext span{font-size:.92rem}
+ footer {font-size:.815rem;gap:6px}
+ .worktop{margin-bottom:18px}.workname h1{font-size:1.5rem}
+ #workspace{padding:14px 0 32px}
+ .searchbar{grid-template-columns:minmax(0,1fr) 118px;gap:8px}
+ .searchbar select{padding-left:9px;text-overflow:ellipsis}
+ .issue,.empty {padding:15px}
+ .issue h3 {font-size:1.06rem;padding-right:12px}
+ .project {padding:0;background:transparent;border:0;margin:22px 0}
+ .project .row h2 {max-width:100%}
+ dialog {padding:0 16px 20px}
+ .actions .primary,.actions .soft{padding:.6rem .75rem}
+}
+@media(max-width:380px){.navlinks{gap:10px}.brand canvas{width:26px;height:20px}.brand{font-size:1.02rem}.intro h1{font-size:2.4rem}.navlinks button{font-size:.81rem}.repoform input#repo{font-size:.875rem}.repoform .primary{padding-inline:9px}.railhead{gap:9px}}
+@media(max-width:380px){
+ .searchbar{grid-template-columns:1fr}
+ .seg button{padding:7px 9px;font-size:.855rem}
+ .railhead h2{font-size:1rem}
+ .railhead button{font-size:.8125rem}
+ .navlinks button{gap:2px}
+ #savedCount{min-width:16px;padding:1px 3px}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header>
+  <nav class="wrap" aria-label="Main">
+    <button class="brand plain" id="home" aria-label="RepoScout home"><canvas data-pixel="brand" width="21" height="16" aria-hidden="true"></canvas>RepoScout</button>
+    <div class="navlinks">
+      <button class="plain" id="saved"><i data-icon="bookmark"></i>Saved<span id="savedCount" hidden></span></button>
+      <button class="plain" id="profileBtn"><i data-icon="person"></i><span id="profileLabel">My profile</span></button>
+      <a class="code" href="https://github.com/V-Vekaria/RepoScout" target="_blank" rel="noopener noreferrer"><i data-icon="github"></i>GitHub</a>
+    </div>
+  </nav>
+</header>
+<main id="main" tabindex="-1">
+  <section id="welcome" aria-labelledby="heroTitle">
+    <div class="hero">
+      <canvas id="landscape" width="480" height="284" aria-hidden="true"></canvas>
+      <div class="wrap"><div class="intro">
+        <h1 id="heroTitle">Find your next<br><span>contribution.</span></h1>
+        <p>Find open-source issues that fit your skills and check whether someone’s already working on them.</p>
+        <form id="repoForm" class="repoform">
+          <i data-icon="repo"></i>
+          <input id="repo" autocomplete="off" spellcheck="false" required maxlength="1000" aria-label="GitHub repository or issue URL" placeholder="GitHub repo or issue URL">
+          <button class="primary" id="load" type="submit">Explore</button>
+        </form>
+        <div id="homeNote" class="sub">Also accepts <code>owner/repo</code> or <code>owner/repo#123</code></div>
+        <p id="status" role="status" hidden></p>
+      </div></div>
+    </div>
+    <div class="wrap paths">
+      <button class="path" id="discover"><canvas data-pixel="compass" width="20" height="20" aria-hidden="true"></canvas><span class="pathtext"><strong>Find a project</strong><span>Discover issues by language and interest.</span></span></button>
+      <button class="path" id="compare"><canvas data-pixel="folders" width="20" height="20" aria-hidden="true"></canvas><span class="pathtext"><strong>Compare repos</strong><span>Build a shared shortlist across projects.</span></span></button>
+      <button class="path" id="demo"><canvas data-pixel="game" width="20" height="20" aria-hidden="true"></canvas><span class="pathtext"><strong>Try the demo</strong><span>Explore a sample project offline.</span></span></button>
+    </div>
+  </section>
+  <section id="workspace" class="wrap" hidden aria-label="Issue explorer">
+    <div class="worktop">
+      <div class="workname"><button class="link" id="startOver">Back to home</button>
+        <h1 id="workTitle" tabindex="-1"></h1>
+        <div class="sub" id="summary"></div>
+      </div>
+      <div class="actions" id="tools"></div>
+    </div>
+    <div id="notice" role="status" hidden></div>
+    <div id="errors" role="alert"></div>
+    <div class="layout">
+      <div class="panel rail" id="rail">
+        <div class="row railhead"><h2>Filters</h2><button class="link" id="resetFilters">Reset filters</button>
+          <button class="soft" aria-controls="filterContent" aria-expanded="false" id="toggleFilters">Show filters</button></div>
+        <div id="filterContent">
+          <div id="profileHost"></div>
+          <fieldset class="checks"><legend>Issue status</legend>
+            <label><input id="unassigned" type="checkbox" checked> Unassigned only</label>
+            <label><input id="starter" type="checkbox"> Starter / help labels</label>
+            <label><input id="hideBlocked" type="checkbox" checked> Hide blocked / in progress</label>
+          </fieldset>
+          <p class="sub">Profile changes apply here instantly and stay in this browser.</p>
+        </div>
+      </div>
+      <div class="resultsPane">
+        <div class="row searchbar"><input type="search" id="query" placeholder="Search issues" aria-label="Search issues" autocomplete="off">
+        <select id="sort" aria-label="Sort issues"><option value="fit">Best fit</option><option value="recent">Recently updated</option></select></div>
+        <div class="row modes">
+          <div class="seg" aria-label="Profile matching" role="group"><button aria-pressed="true" id="ranked">Rank all</button><button aria-pressed="false" id="strict">Matching only</button></div>
+          <span id="results" class="sub" role="status"></span>
+        </div>
+        <div class="row" id="unknownRow" hidden><label><input id="unknown" type="checkbox"> Include unknown difficulty</label></div>
+        <div id="filterHint" hidden></div>
+        <div id="issues"></div>
+        <div id="more"></div>
+      </div>
+    </div>
+  </section>
+</main>
+<footer class="wrap">
+  <div>No sign-in needed <span>·</span> Public GitHub repos</div>
+  <button class="plain" id="how">How it works</button>
+</footer>
+<dialog id="modal" aria-labelledby="dialogTitle">
+  <div class="dialogtop"><h2 id="dialogTitle"></h2><button class="close" id="close" aria-label="Close dialog">×</button></div>
+  <div id="formBody">
+    <div id="profileFields">
+      <label for="experience">Experience level</label>
+      <select id="experience"><option value="any">Any level</option><option value="beginner">Beginner</option><option value="intermediate">Intermediate</option><option value="advanced">Advanced</option></select>
+      <label for="interest">Contribution interest</label>
+      <select id="interest"><option value="any">Any interest</option><option value="frontend">Frontend</option><option value="backend">Backend</option><option value="documentation">Documentation</option><option value="testing">Testing</option><option value="ai">AI / ML</option><option value="devops">DevOps</option><option value="design">Design / UX</option></select>
+      <label for="skills">Skills <span class="sub">· comma separated</span></label>
+      <input id="skills" type="text" placeholder="React, TypeScript, Python" maxlength="600" autocomplete="off">
+      <div class="sub" id="profileHint"></div>
+      <button class="link" id="resetProfile">Reset profile</button>
+    </div>
+    <div id="discoverFields" hidden><label for="language">Repository language <span class="sub">· optional</span></label>
+      <input id="language" maxlength="40" placeholder="e.g. Python" list="languages" autocomplete="off">
+      <datalist id="languages"><option>TypeScript</option><option>JavaScript</option><option>Python</option><option>Go</option><option>Rust</option><option>Java</option><option>C++</option><option>Ruby</option><option>Swift</option><option>Kotlin</option></datalist>
+    </div>
+    <div id="compareFields" hidden>
+      <label for="repos">Public repositories</label>
+      <textarea id="repos" rows="5" maxlength="3200" placeholder="Paste up to 8 repository URLs or owner/repo names, one per line."></textarea>
+    </div>
+    <p class="sub" id="formBlurb"></p>
+    <p class="error" role="status" id="formError" hidden></p>
+    <button id="submitForm" class="primary">Done</button>
+  </div>
+  <div id="plan" hidden></div>
+</dialog>
+<div id="toast" role="status" hidden></div>
+<script>
+// Pure domain functions. No network, DOM or account access.
+(function (root) {
 'use strict';
-const DAY=86400000;
-function parseRepo(input){
- let s=String(input||'').trim();
- if(/^(?:www\.)?github\.com\//i.test(s))s='https://'+s;
- if(/^https?:\/\//i.test(s)){
-  const u=new URL(s);
-  if(!['github.com','www.github.com'].includes(u.hostname.toLowerCase())||u.username||u.password||u.port)throw Error('Enter a github.com repository URL.');
-  const parts=u.pathname.replace(/^\/+|\/+$/g,'').split('/');
-  s=parts.slice(0,2).join('/');
- }
- s=s.replace(/\/+$/,'').replace(/\.git$/i,'');
- if(!/^[a-zA-Z0-9][a-zA-Z0-9-]*\/[a-zA-Z0-9_.-]+$/.test(s)||['.','..'].includes(s.split('/')[1]))throw Error('Use owner/repository or a GitHub repository URL.');
- return s;
+const DAY = 86400000;
+const unique = items => [...new Set(items)];
+const fold = str => str.toLowerCase().replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim();
+
+function parseTarget(value) {
+  let s = String(value || '').trim();
+  if (/^(?:www\.)?github\.com\//i.test(s)) s = 'https://' + s;
+  let number = null;
+  if (/^https?:\/\//i.test(s)) {
+    const u = new URL(s);
+    if (!['github.com','www.github.com'].includes(u.hostname) || u.username || u.password || u.port)
+      throw Error('Use a public github.com link.');
+    const [owner, repo, section, id] = u.pathname.replace(/^\/+|\/+$/g,'').split('/');
+    if (!owner || !repo || section === 'pull') throw Error('Paste a repository or issue, not a pull request.');
+    s = owner + '/' + repo;
+    if (section === 'issues' && id) {
+      if (!/^[1-9]\d*$/.test(id)) throw Error('Use a numeric GitHub issue link.');
+      number = Number(id);
+    }
+  } else if (/^[^#]+#[1-9]\d*$/.test(s)) {
+    number = Number(s.slice(s.lastIndexOf('#') + 1));
+    s = s.split('#')[0];
+  }
+  s = s.replace(/\/+$/,'').replace(/\.git$/i,'');
+  if (!/^[a-z\d][a-z\d-]{0,99}\/[a-z\d_.-]{1,150}$/i.test(s) ||
+      /^\.+$/.test(s.split('/')[1]) || (number !== null && !Number.isSafeInteger(number)))
+    throw Error('Enter owner/repository or a full GitHub issue URL.');
+  return { repo: s, number };
 }
-function normalize(raw,now=Date.now()){
- if(!Array.isArray(raw))throw Error('Expected a list of GitHub issues.');
- return raw.filter(x=>x&&x.state==='open'&&!x.pull_request&&Number.isInteger(x.number)).map(x=>{
- const labels=(x.labels||[]).map(l=>typeof l==='string'?l:l.name).filter(Boolean);
- const names=labels.map(s=>s.toLowerCase());
- const assignees=(x.assignees||[]).map(a=>a.login).filter(Boolean);if(x.assignee?.login&&!assignees.includes(x.assignee.login))assignees.push(x.assignee.login);
- const age=Number.isFinite(Date.parse(x.updated_at))?Math.max(0,Math.floor((now-Date.parse(x.updated_at))/DAY)):null;
- const starter=names.some(l=>/good first issue|beginner|first[- ]timer|easy/.test(l));
- const help=names.some(l=>/help wanted|up for grabs|contributions welcome/.test(l));
- const blocked=names.some(l=>/blocked|duplicate|wontfix|won.t fix|needs triage|invalid/.test(l));
- const docs=names.some(l=>/doc(s|umentation)?\b/.test(l));
- const body=String(x.body||'');const reasons=[];let score=0;
- if(starter){score+=4;reasons.push('Starter-friendly label');} if(help){score+=2;reasons.push('Help requested');} if(docs){score+=1;reasons.push('Documentation label');}
- if(!assignees.length){score+=2;reasons.push('No assignee shown');}else{score-=5;reasons.push('Already assigned');}
- if(age!==null&&age<=30){score++;reasons.push('Updated within 30 days');}if(age!==null&&age>90){score-=2;reasons.push('No update for over 90 days');}
- if(body.trim().length<80){score--;reasons.push('Limited issue description');}if(blocked){score-=6;reasons.push('May be blocked or need triage');}
- return {number:x.number,title:String(x.title||'Untitled'),labels,assignees,age,starter,help,blocked,docs,score,reasons,body,comments:Number(x.comments)||0};
- });
+const parseRepo = s => parseTarget(s).repo;
+function repoList(text) {
+  const repos = unique(text.split(/[\s,;]+/).filter(Boolean).map(x => parseRepo(x).toLowerCase()));
+  if (!repos.length || repos.length > 8) throw Error('Enter between 1 and 8 distinct public repositories.');
+  return repos;
 }
+function normalize(raw, now = Date.now(), repo = '', includeClosed = false) {
+  if (!Array.isArray(raw)) throw Error('GitHub returned an unexpected issue list.');
+  return raw.filter(x => x && !x.pull_request && Number.isSafeInteger(x.number) && x.number > 0 &&
+    (x.state === 'open' || (includeClosed && x.state === 'closed'))).map(x => {
+    const labels = (x.labels || []).map(l => typeof l === 'string' ? l : l?.name).filter(Boolean);
+    const names = labels.map(fold);
+    const label = pattern => names.some(n => pattern.test(n));
+    const assignees = unique([...(x.assignees || []), x.assignee].map(a => a?.login).filter(Boolean));
+    const updated = Date.parse(x.updated_at) || 0;
+    const age = updated ? Math.max(0, Math.floor((now - updated) / DAY)) : null;
+    const starter = label(/\b(good first issue|beginner|first timers?|easy|newcomer)\b/);
+    const help = label(/\b(help wanted|up for grabs|contributions? welcome|ready for contribution)\b/);
+    const progress = /^\s*\[wip\]/i.test(x.title || '') || label(/\b(in progress|in review|wip|claimed|work in progress|pr pending)\b/);
+    const blocked = !!x.locked || progress || label(/\b(blocked|duplicate|wontfix|won.t fix|needs? triage|awaiting triage|invalid|on hold|needs? decision|not planned)\b/);
+    const docs = label(/\bdocs?\b|\bdocumentation\b/);
+    const body = String(x.body || ''), title = String(x.title || 'Untitled');
+    const reasons = [], points = [];
+    const add = (value, why) => { reasons.push(why); points.push({value, why}); };
+    if (starter) add(4, 'Starter-friendly label');
+    if (help) add(2, 'Help requested');
+    if (docs) add(1, 'Documentation label');
+    if (!assignees.length) add(2, 'No assignee shown'); else add(-5, 'Already assigned');
+    if (age !== null && age <= 30) add(1, 'Updated within 30 days');
+    if (age !== null && age > 90) add(-2, 'No update for over 90 days');
+    if (body.trim().length < 80) add(-1, 'Limited description');
+    if (blocked) add(-6, 'Blocked, in progress or awaiting triage');
+    const score = points.reduce((s,p) => s+p.value,0);
+    const item = { repo, number:x.number, key:repo.toLowerCase() + '#' + x.number, state:x.state,
+      title, labels, assignees, updated, fetched:now, age, starter, help, progress, blocked, docs, score,
+      reasons, points, body, comments:Number(x.comments)||0, locked:!!x.locked, author:x.user?.login || '' };
+    item.evidence = evidence(item);
+    item.level = issueLevel(item);
+    return item;
+  });
+}
+
 const LEVELS=['any','beginner','intermediate','advanced'];
-const INTERESTS={frontend:['frontend','front end','ui','ux','css','html','react','vue','angular','svelte','accessibility','web interface','user interface'],backend:['backend','back end','api','database','server','postgres','mysql','mongodb','kafka','replication','authentication','rest','graphql'],documentation:['documentation','docs','readme','tutorial','guide','examples'],testing:['test','tests','testing','unit test','integration test','regression','coverage','test suite'],ai:['ai','ml','machine learning','llm','agent','agents','inference','embedding','model training'],devops:['devops','ci','cd','docker','kubernetes','deployment','github actions','build pipeline','terraform'],design:['design','ux','ui','accessibility','layout','typography','figma','visual design']};
-const SKILL_ALIASES={js:['javascript','js','.js'],javascript:['javascript','js','.js'],ts:['typescript','ts','.ts'],typescript:['typescript','ts','.ts'],python:['python','.py'],py:['python','.py'],react:['react','reactjs','react.js'],node:['node.js','nodejs','node js','node'], 'node.js':['node.js','nodejs','node js'],golang:['golang','.go','go language','go module','go test','go code','go driver'],go:['golang','.go','go language','go module','go test','go code','go driver'],sql:['sql','postgresql','mysql','sqlite','sql server'],postgres:['postgres','postgresql'],postgresql:['postgres','postgresql'],'c++':['c++','cpp','.cpp'],'c#':['c#','csharp','.cs'],'.net':['.net','dotnet'],rust:['rust','.rs'],java:['java','.java'],html:['html','.html'],css:['css','.css']};
-function normalizeProfile(raw={}){
- const experience=LEVELS.includes(raw?.experience)?raw.experience:'any';
- const interest=Object.hasOwn(INTERESTS,raw?.interest)?raw.interest:'any';
- const items=Array.isArray(raw?.skills)?raw.skills:String(raw?.skills||'').split(',');
- const skills=[...new Set(items.map(s=>String(s).trim().toLowerCase()).filter(s=>s&&s.length<=50))].slice(0,12);
- return {experience,interest,skills};
+const INTERESTS={frontend:['frontend','front end','ui','ux','css','html','react','vue','angular','next.js','tailwind','component library','svelte','accessibility','web interface','user interface'],backend:['backend','back end','api','database','server','postgres','mysql','mongodb','kafka','replication','authentication','rest api','graphql','postgresql','server-side','express.js','django','fastapi'],documentation:['documentation','docs','readme','tutorial','guide'],testing:['test','tests','testing','unit test','integration test','test coverage','test suite'],ai:['ai','ml','machine learning','llm','large language model','neural network','machine-learning','llms','inference','embedding','model training'],devops:['devops','ci','cd','docker','kubernetes','deployment','github actions','build pipeline','terraform'],design:['visual design','ux','ui','accessibility','layout','typography','figma','visual design']};
+const SKILL_ALIASES={js:['javascript','js','.js'],javascript:['javascript','js','.js'],ts:['typescript','ts','.ts'],typescript:['typescript','ts','.ts'],python:['python','.py'],py:['python','.py'],react:['react','reactjs','react.js'],node:['node.js','nodejs','node js'], 'node.js':['node.js','nodejs','node js'],golang:['golang','.go','go language','go module','go test','go code','go driver'],go:['golang','.go','go language','go module','go test','go code','go driver'],sql:['sql','postgresql','mysql','sqlite','sql server'],postgres:['postgres','postgresql'],postgresql:['postgres','postgresql'],'c++':['c++','cpp','.cpp'],'c#':['c#','csharp','.cs'],'.net':['.net','dotnet'],rust:['rust','.rs'],java:['java','.java'],html:['html','.html'],css:['css','.css']};
+
+function normalizeProfile(raw = {}) {
+  const experience = LEVELS.includes(raw?.experience) ? raw.experience : 'any';
+  const interest = typeof raw?.interest === 'string' && Object.hasOwn(INTERESTS,raw.interest) ? raw.interest : 'any';
+  const items = Array.isArray(raw?.skills) ? raw.skills : String(raw?.skills || '').split(',');
+  const skills = unique(items.map(s=>String(s).trim().toLowerCase()).filter(s=>s && s.length<=50)).slice(0,12);
+  return {experience, interest, skills};
 }
-function hasProfile(profile){return profile.experience!=='any'||profile.interest!=='any'||profile.skills.length>0;}
-function hasTerm(text,term){const escaped=term.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');return new RegExp((term.startsWith('.')?'':'(^|[^a-z0-9])')+escaped+'(?=$|[^a-z0-9])','i').test(text);}
-function issueLevel(issue){const labels=issue.labels.join(' ').toLowerCase();if(/\b(advanced|expert|hard)\b/.test(labels))return 'advanced';if(/\b(intermediate|medium|good second issue)\b/.test(labels))return 'intermediate';if(issue.starter)return 'beginner';return 'unknown';}
-function profileFit(issue,rawProfile){
- const profile=normalizeProfile(rawProfile);const base=issue.score;let adjustment=0;const profileReasons=[];const text=[issue.title,...issue.labels,issue.body].join(' ').toLowerCase();const labelNames=issue.labels.map(x=>x.toLowerCase());
- if(profile.experience!=='any'){
-  const level=issueLevel(issue);
-  if(level===profile.experience){adjustment+=5;profileReasons.push('Experience match: '+level+' (+5)');}
-  else if(level!=='unknown'){const penalty=profile.experience==='beginner'&&level==='advanced'?-6:-3;adjustment+=penalty;profileReasons.push('Different difficulty label: '+level+' ('+penalty+')');}
-  else profileReasons.push('No explicit difficulty label');
- }
- const matched=profile.skills.filter(skill=>labelNames.includes(skill)||(skill.length>1&&(Object.hasOwn(SKILL_ALIASES,skill)?SKILL_ALIASES[skill]:[skill]).some(term=>hasTerm(text,term))));
- if(matched.length){const points=Math.min(matched.length*3,9);adjustment+=points;profileReasons.push('Skill mentions: '+matched.join(', ')+' (+'+points+')');}
- else if(profile.skills.length)profileReasons.push('No matching skill mentions');
- if(profile.interest!=='any'){
-  const match=INTERESTS[profile.interest].some(term=>hasTerm(text,term));
-  if(match){adjustment+=4;profileReasons.push('Interest match: '+profile.interest+' (+4)');}else profileReasons.push('No '+profile.interest+' interest signal');
- }
- return {...issue,baseScore:base,profileScore:adjustment,score:base+adjustment,profileReasons};
+function hasProfile(p) {
+  return p.experience !== 'any' || p.interest !== 'any' || !!p.skills.length;
 }
-function filterIssues(issues,{query='',unassigned=true,starter=false,hideBlocked=true,sort='fit',profile={}}={}){const q=query.trim().toLowerCase();return issues.filter(x=>(!unassigned||!x.assignees.length)&&(!hideBlocked||!x.blocked)&&(!starter||x.starter||x.help)&&(!q||[x.title,...x.labels,x.body].join(' ').toLowerCase().includes(q))).map(x=>profileFit(x,profile)).sort((a,b)=>sort==='recent'?(a.age??Infinity)-(b.age??Infinity)||b.number-a.number:b.score-a.score||(a.age??Infinity)-(b.age??Infinity)||b.number-a.number);}
-function checklist(issue,repo){return `# Contribution checklist — ${repo} #${issue.number}\n\n${issue.title}\n\n- [ ] Read the README and contribution guide.\n- [ ] Read the issue and latest discussion; check linked PRs.\n- [ ] Confirm with maintainers that the issue is available and clarify the scope.\n- [ ] Reproduce the issue or verify the requested change.\n- [ ] Make the smallest relevant change on a branch.\n- [ ] Run the relevant tests and document the results.\n- [ ] Open a PR following the project’s instructions.\n\nSuggested comment (edit before posting):\nHi! I’m interested in working on this issue. Is it still available, and is there anything I should clarify before starting?\n`;}
-const api={parseRepo,normalize,filterIssues,checklist,normalizeProfile,hasProfile,profileFit,issueLevel};if(typeof module!=='undefined')module.exports=api;else root.RepoScout=api;
+function issueLevel(issue) {
+  const labels = issue.labels.map(fold).filter(s => !/\b(priority|impact|severity|size|risk)\b/.test(s));
+  if (labels.some(s=>/\b(advanced|expert|hard|difficult)\b/.test(s))) return 'advanced';
+  if (labels.some(s=>/\b(intermediate|medium|good second issue|moderate)\b/.test(s))) return 'intermediate';
+  return labels.some(s=>/\b(good first issue|beginner|first timers?|easy|newcomer)\b/.test(s)) ? 'beginner' : 'unknown';
+}
+
+// Never treat reproduction snippets, negative scope or form boilerplate as requirements.
+function evidence(issue) {
+  const rows = [{source:'Title', text:issue.title}, ...issue.labels.map(text=>({source:'Label',text}))];
+  const ignored = /^(?:out of scope|non goals?|explicit exclusions?|not in scope|what not to do|pre submission|checklist|before submitting|submission check|pre flight|contribution guidelines?|affected ai provider|browser (?:and|&) operating system|environment|steps? to reproduce|reproduction|how to reproduce|examples?|sample (?:input|output|code)|screenshots?|logs?|additional (?:context|information)|code of conduct|project version|extension or project version)\b/;
+  let fence = '', skipDepth = 0, section = 'Description';
+  for (let line of issue.body.slice(0,65000).replace(/<!--[\s\S]*?(?:-->|$)/g,'').split(/\r?\n/)) {
+    line = line.trim();
+    if (fence) {
+      if (line.startsWith(fence) && !line.replace(/[\x60~]/g,'').trim()) fence = '';
+      continue;
+    }
+    const mark = line.match(/^(\x60{3,}|~{3,})/);
+    if (mark) { fence = mark[1]; continue; }
+    if (!line || line.startsWith('>')) continue;
+    const heading = line.match(/^(#{1,6})\s+(.+)/);
+    const bold = line.match(/^\*\*([^*]{2,65})\*\*[:\s]*(.*)$/);
+    if (heading || bold || /^.{1,40}:\s*$/.test(line)) {
+      const depth = heading ? heading[1].length : 6;
+      const name = (heading?.[2] || bold?.[1] || line).replace(/[*_:]/g,' ').trim();
+      if (skipDepth && depth > skipDepth) continue;
+      skipDepth = ignored.test(fold(name)) ? depth : 0;
+      section = name.slice(0,58);
+      if (heading || !bold) continue;
+      line = bold[2] || name;
+    }
+    if (skipDepth || /^(?:out of scope|non[- ]goals?|example|e\.g\.|not applicable)\b/i.test(line)) continue;
+    line = clean(line);
+    if (!line || /(?:removed|remove|redact|include|leak|contain).{0,30}(?:api keys|secrets|tokens|personal data)|\b(searched existing issues|read the contributing|agree to follow)\b/i.test(line)) continue;
+    rows.push({source:section,text:line.slice(0,600)});
+  }
+  // Explicit requirements take precedence over incidental mentions.
+  const weight = s => /^(Title|Label)$/.test(s) ? 0 : /skills?|acceptance|requirements?|tasks?|scope/i.test(s) ? 1 : 2;
+  return rows.map(row=>({...row,text:clean(row.text)})).sort((a,b)=>weight(a.source)-weight(b.source));
+}
+function clean(line) {
+  return line.replace(/!?\[([^\]]*)\]\([^)]*\)/g,'$1').replace(/(?:https?:\/\/|www\.)[^\s]+/gi,'')
+    .replace(/^\s*[-*]\s*\[[x ]\]\s*/i,'').replace(/[*\x60]/g,'').trim();
+}
+const patterns = new Map();
+function patternFor(terms) {
+  const key = JSON.stringify(terms);
+  if (!patterns.has(key)) {
+    if (patterns.size > 256) patterns.clear();
+    const parts = terms.map(t => (t.startsWith('.') ? '' : '(?<![a-z0-9])') +
+      t.replace(/[.*+?^$()|[\]{}\\]/g,'\\$&').replace(/ /g,'[ _-]'));
+    patterns.set(key,new RegExp('(?:'+parts.join('|')+')(?![a-z0-9])','i'));
+  }
+  return patterns.get(key);
+}
+function findSignal(rows, terms, exact) {
+  const re = patternFor(terms);
+  for (const row of rows) {
+    if (exact && row.source==='Label' && row.text.toLowerCase()===exact) return row;
+    if (exact?.length===1) continue;
+    const match = re.exec(row.text);
+    if (!match) continue;
+    const start = match.index;
+    if (/\b(?:without|no|exclude|excluding|out of scope|don't|not|avoid|do not)\b[^.;!?]{0,40}$/i.test(row.text.slice(0,start)) ||
+        /^\s+(?:is|are)\s+(?:out of scope|not required|excluded)/i.test(row.text.slice(start+match[0].length))) continue;
+    return {...row, term:match[0], text:(start>58?'…':'')+row.text.slice(Math.max(0,start-58),start+94)};
+  }
+  return null;
+}
+function profileFit(issue, rawProfile) {
+  const p = normalizeProfile(rawProfile), base = issue.baseScore ?? issue.score;
+  let adjustment = 0;
+  const level = issue.level || issueLevel(issue), rows = issue.evidence || evidence(issue);
+  const profileReasons = [], proofs = [];
+  if (p.experience !== 'any') {
+    if (level === p.experience) {
+      adjustment += 5;
+      profileReasons.push('Experience match: '+level+' (+5)');
+    } else if (level !== 'unknown') {
+      const penalty = p.experience==='beginner' && level==='advanced' ? -6 : -3;
+      adjustment += penalty;
+      profileReasons.push('Different difficulty label: '+level+' ('+penalty+')');
+    } else profileReasons.push('No explicit difficulty label');
+  }
+  const matched = [];
+  for (const skill of p.skills) {
+    const hit = findSignal(rows, Object.hasOwn(SKILL_ALIASES,skill) ? SKILL_ALIASES[skill] : [skill],skill);
+    if (hit) { matched.push(skill); proofs.push({...hit,kind:skill}); }
+  }
+  if (matched.length) {
+    const bonus = Math.min(9,matched.length*3);
+    adjustment += bonus;
+    profileReasons.push('Skill mentions: '+matched.join(', ')+' (+'+bonus+')');
+  } else if (p.skills.length) profileReasons.push('No matching skill mentions');
+  const interestHit = p.interest !== 'any' ? findSignal(rows, INTERESTS[p.interest]) : null;
+  if (p.interest !== 'any') {
+    if (interestHit) {
+      adjustment += 4;
+      profileReasons.push('Interest match: '+p.interest+' (+4)');
+      proofs.push({...interestHit,kind:p.interest});
+    } else profileReasons.push('No '+p.interest+' interest signal');
+  }
+  const categoryMatch = (!p.skills.length || matched.length>0) && (p.interest==='any' || !!interestHit);
+  const exactMatch = categoryMatch && (p.experience==='any' || level===p.experience);
+  return {...issue,level,baseScore:base,profileScore:adjustment,score:base+adjustment,profileReasons,
+    proofs,matched,categoryMatch,exactMatch};
+}
+function filterIssues(issues, options={}) {
+  const {query='',unassigned=true,starter=false,hideBlocked=true,sort='fit',profile={},exact=false,unknown=false} = options;
+  const q = query.trim().toLowerCase();
+  return issues.filter(x => (!unassigned || !x.assignees.length) && (!hideBlocked || !x.blocked) &&
+      (!starter || x.starter || x.help) &&
+      (!q || [x.repo,'#'+x.number,x.title,...x.labels,x.body].join(' ').toLowerCase().includes(q)))
+    .map(x=>profileFit(x,profile))
+    .filter(x=>!exact || x.exactMatch || (unknown && x.level==='unknown' && x.categoryMatch))
+    .sort((a,b)=>(sort==='recent'?0:b.score-a.score) || b.updated-a.updated || b.number-a.number);
+}
+function checklist(issue, repo, decision) {
+  const quote = s => String(s).replace(/[\r\n]+/g,' ').replace(/[\\\[\]<>\x60*_]/g,'\\$&');
+  const lines = [(decision?.stop ? '# Issue check — ' : '# Contribution checklist — ')+repo+' #'+issue.number, '', quote(issue.title),''];
+  if (issue.sample) lines.push('Fictional issue for practice.','');
+  else if (issue.replay) lines.push('Training replay from 30 December 2026. Check the original issue for current information.','');
+  else lines.push('https://github.com/'+repo+'/issues/'+issue.number,'');
+  if (decision) {
+    lines.push('## '+decision.label,decision.reason,decision.next,'');
+    for (const problem of decision.problems || []) lines.push('- '+quote(problem));
+    for (const link of decision.links || []) lines.push('- '+quote(link.name)+' — '+link.url);
+    if (decision.checked) lines.push('','Checked '+new Date(decision.checked).toISOString()+'. Recheck on GitHub before acting.');
+    lines.push('');
+  }
+  if (issue.profileReasons?.length) lines.push('## Profile match',...issue.profileReasons.map(x=>'- '+quote(x)),'');
+  for (const hit of issue.proofs || []) lines.push('> '+quote(hit.source)+' — '+quote(hit.text),'');
+  if (decision?.stop) return lines.concat('Pause here. Review the evidence or choose another issue.').join('\n');
+  lines.push('## Before starting','- [ ] Read the README and contribution guide.',
+    '- [ ] Confirm with maintainers that the issue is available and clarify the scope.',
+    '- [ ] Check the latest discussion and related pull requests.', '',
+    '## After approval', '- [ ] Reproduce the problem or document the requested change.');
+  if (issue.docs) lines.push('- [ ] Check commands, links and examples in the documentation.');
+  if (issue.proofs?.some(p=>p.kind==='frontend')) lines.push('- [ ] Check keyboard navigation and mobile layout. Capture the result.');
+  lines.push('- [ ] Make a focused change on a branch.','- [ ] Run the relevant tests and record the results.',
+    '- [ ] Follow the repository’s pull request instructions.');
+  if (decision?.draft) lines.push('','## Suggested comment · review before posting',decision.draft);
+  return lines.join('\n');
+}
+
+const api={parseTarget,parseRepo,repoList,normalize,filterIssues,normalizeProfile,hasProfile,profileFit,issueLevel,checklist};
+if(typeof module!=='undefined') module.exports=api; else root.RepoScout=api;
 })(typeof window!=='undefined'?window:globalThis);
-</script><script>
-const $=id=>document.getElementById(id), core=window.RepoScout;let issues=[],repo='',mode='none',selected=null,request=0,discoveryRequest=0,profile=core.normalizeProfile();
-const PROFILE_KEY='reposcout.contributor-profile.v1';
-function readProfile(){try{return core.normalizeProfile(JSON.parse(window.localStorage.getItem(PROFILE_KEY)||'{}'));}catch{return core.normalizeProfile();}}
-function setProfileFields(p){$('experience').value=p.experience;$('skills').value=p.skills.join(', ');$('interest').value=p.interest;}
-function refreshProfile(){const active=core.hasProfile(profile);$('profileMode').textContent=active?'Personalised ranking':'General ranking';$('profileStatus').textContent=active?'Profile applied. Match signals change the Fit score; filters still apply.':'No account needed. Preferences stay in this browser.';}
-function applyProfile(p){profile=core.normalizeProfile(p);try{if(core.hasProfile(profile))window.localStorage.setItem(PROFILE_KEY,JSON.stringify(profile));else window.localStorage.removeItem(PROFILE_KEY);}catch{}setProfileFields(profile);refreshProfile();render();if(selected){selected=core.profileFit(issues.find(x=>x.number===selected.number)||selected,profile);showPlan();}}
-$('applyProfile').onclick=()=>applyProfile({experience:$('experience').value,skills:$('skills').value,interest:$('interest').value});$('resetProfile').onclick=()=>applyProfile({});profile=readProfile();setProfileFields(profile);refreshProfile();
-const now=Date.now();const sample=(number,title,labels,days,assignees=[],body='This request includes context and a proposed change. Please review the current behaviour and add or update relevant tests before opening a pull request.')=>({number,title,labels:labels.map(name=>({name})),updated_at:new Date(now-days*86400000).toISOString(),assignees:assignees.map(login=>({login})),state:'open',body,comments:2});
-const demoData=[sample(12,'Clarify local setup steps',['documentation','good first issue'],4),sample(18,'Add validation for empty config',['help wanted','bug'],7),sample(21,'Improve error message when connection fails',['bug','frontend'],18,[],'The React and TypeScript user interface should display a helpful message when a connection fails. Add a regression test for the error state.'),sample(24,'Add integration tests for retry logic',['help wanted'],3,['maintainer']),sample(29,'Investigate intermittent sync failure',['bug','needs triage'],112,[],'Investigate failure.'),sample(31,'Document output file format',['documentation'],45,[],'Update the documentation and README with a Python example that explains each field in the output file format.'),{...sample(34,'Update dependency lockfile',[],1),pull_request:{}}];
-function el(tag,cls,txt){let n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=txt;return n;}
-function status(message,error=false){$('status').textContent=message;$('status').classList.toggle('error',error);}
-function syncView(){const open=mode!=='none';$('app').classList.toggle('welcome-mode',!open);$('workspace').hidden=!open;$('welcome').hidden=open;$('welcomeFooter').hidden=open;$('startOver').hidden=!open;$('heroTitle').textContent=open?'Explore your contribution opportunities.':'Find your next open-source contribution.';$('heroDescription').textContent=open?'Personalise your shortlist, compare open issues and plan your next pull request.':'Welcome to RepoScout. Discover projects, find issues that match your skills, and build a plan for your next pull request.';}
-function setData(raw,name,kind){issues=core.normalize(raw);repo=name;mode=kind;selected=null;$('count').textContent=issues.length;$('free').textContent=issues.filter(x=>!x.assignees.length).length;$('starterCount').textContent=issues.filter(x=>x.starter||x.help).length;$('source').textContent=kind==='demo'?'Sample data':'GitHub API';syncView();render();showPlan();}
-function clearData(){issues=[];repo='';mode='none';selected=null;for(const id of ['count','free','starterCount'])$(id).textContent='–';$('source').textContent='No data';syncView();render();showPlan();}
-function render(){let visible=core.filterIssues(issues,{query:$('query').value,unassigned:$('unassigned').checked,starter:$('starter').checked,hideBlocked:$('hideBlocked').checked,sort:$('sort').value,profile});$('results').textContent=`${visible.length} of ${issues.length} issues`;$('issues').replaceChildren();if(!visible.length){$('issues').append(el('p','empty',mode==='none'?'Explore a repository or try sample data.':'No issues match these filters.'));return;}for(const x of visible){let card=el('article','issue');let top=el('div','issue-top'),name=el('div','issue-name');name.append(el('span','issue-number','#'+x.number),document.createTextNode(x.title));top.append(name,el('span','score',`Fit ${x.score}`));card.append(top);let labels=el('div','labels');for(let l of x.labels)labels.append(el('span','tag',l));card.append(labels,el('p','reason',`${x.assignees.length?'Assigned: '+x.assignees.join(', '):'Unassigned'} · ${x.age===null?'Update unknown':x.age+'d since update'} · ${x.comments} comments`),el('p','reason',x.reasons.join(' · ')||'No positive or negative signals'));if(core.hasProfile(profile))card.append(el('p','profile-match',`Base ${x.baseScore} · Profile ${x.profileScore>=0?'+':''}${x.profileScore} — ${x.profileReasons.join(' · ')||'No profile signals'}`));let actions=el('div','actions'),btn=el('button','secondary','Build checklist');btn.type='button';btn.onclick=()=>{selected=x;showPlan();if(window.innerWidth<761)$('detail').scrollIntoView({behavior:'smooth',block:'start'});};actions.append(btn);if(mode==='live'){let a=el('a','','Open issue ↗');a.href='https://github.com/'+repo+'/issues/'+x.number;a.target='_blank';a.rel='noopener noreferrer';actions.append(a);}card.append(actions);$('issues').append(card);}}
-function showPlan(){let p=$('plan');p.replaceChildren();if(!selected){p.append(el('p','empty','Choose an issue to generate a practical checklist and a draft comment.'));return;}let x=selected;p.append(el('h3','',`#${x.number} ${x.title}`),el('p','',mode==='demo'?'Sample issue, for demonstration only.':'Review scope and availability before beginning.'));if(core.hasProfile(profile))p.append(el('p','profile-match',`Profile match: ${x.profileReasons.join(' · ')||'No profile signals'}`));let content=core.checklist(x,repo);let pre=el('pre','',content);p.append(pre);let button=el('button','primary','Download checklist');button.onclick=()=>{let blob=new Blob([content],{type:'text/markdown'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=`issue-${x.number}-checklist.md`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};p.append(button);}
-async function loadRepository(input){let name;try{name=core.parseRepo(input);}catch(err){status(err.message,true);return;}const seq=++request;$('repo').value=name;$('load').disabled=true;clearData();status('Loading public GitHub issues…');try{const response=await fetch(`https://api.github.com/repos/${name}/issues?state=open&sort=updated&direction=desc&per_page=100`,{headers:{Accept:'application/vnd.github+json'}});if(!response.ok){if(response.status===403||response.status===429)throw Error('GitHub blocked or rate-limited this request. Try again later.');if(response.status===404)throw Error('Repository not found or not public.');throw Error(`GitHub returned HTTP ${response.status}.`);}const raw=await response.json();if(seq!==request)return;setData(raw,name,'live');status(`Loaded ${issues.length} open issues from ${name}.`);}catch(err){if(seq===request)status(`${err.message} You can try sample data instead.`,true);}finally{if(seq===request)$('load').disabled=false;}}
-$('repoForm').addEventListener('submit',e=>{e.preventDefault();return loadRepository($('repo').value);});
-$('demo').onclick=()=>{request++;$('load').disabled=false;$('repo').value='';setData(demoData,'demo/sample-project','demo');status('Sample dataset loaded — fictional issues, not a live repository.');};for(const id of ['query','sort','unassigned','starter','hideBlocked'])$(id).addEventListener(id==='query'?'input':'change',render);clearData();
-$('startOver').onclick=()=>{request++;discoveryRequest++;$('load').disabled=false;$('discover').disabled=false;$('repo').value='';$('query').value='';$('unassigned').checked=true;$('starter').checked=false;$('hideBlocked').checked=true;$('sort').value='fit';$('discoveryPanel').hidden=true;$('discoveryList').replaceChildren();status('');clearData();};
-$('discover').onclick=async()=>{const seq=++discoveryRequest;$('discover').disabled=true;$('discoveryPanel').hidden=false;$('discoveryList').replaceChildren();$('discoveryStatus').textContent='Finding projects on GitHub…';try{const q=encodeURIComponent('topic:good-first-issue archived:false fork:false stars:>=20');const response=await fetch(`https://api.github.com/search/repositories?q=${q}&sort=updated&order=desc&per_page=6`,{headers:{Accept:'application/vnd.github+json'}});if(!response.ok)throw Error(response.status===403||response.status===429?'GitHub search is rate-limited. Use the GitHub link below or try again later.':`GitHub search returned HTTP ${response.status}.`);const data=await response.json();if(seq!==discoveryRequest)return;const items=Array.isArray(data.items)?data.items:[];let count=0;for(const item of items){let name;try{name=core.parseRepo(item.full_name);}catch{continue;}const row=el('div','discover-item'),info=el('div','discover-info'),title=el('strong','',name);info.append(title,el('p','',String(item.description||'No description provided.').slice(0,220)),el('p','meta',`${item.language||'Language not listed'} · ${Number(item.stargazers_count)||0} stars`));const btn=el('button','secondary','Explore');btn.type='button';btn.onclick=()=>loadRepository(name);row.append(info,btn);$('discoveryList').append(row);count++;}$('discoveryStatus').textContent=count?`${count} recently updated projects with the good-first-issue topic. These labels do not guarantee available beginner tasks.`:'No matching projects returned. Try browsing GitHub directly.';}catch(err){if(seq===discoveryRequest)$('discoveryStatus').textContent=err.message||'Search failed. Try the GitHub link below.';}finally{if(seq===discoveryRequest)$('discover').disabled=false;}};
-</script></body></html>
+</script>
+<script>
+// Project-specific eligibility is independent of profile fit. This module never writes to GitHub.
+(function(root) {
+'use strict';
+const RULES = {
+  'vib3withsimran/ai-context-companion': {
+    sha:'fd30b8d8165952ca27e3e774e4a1438b93b9c19f', label:'ready-for-contribution', command:'/assign',
+    instruction:'Check the three-issue limit. Only the author or owner can claim contributor-created issues. On an eligible issue, comment /assign and wait for confirmation.'
+  },
+  'open-telemetry/opentelemetry-ecosystem-explorer': {
+    sha:'cc9bc1c07e4a2ef67e564111f9209ff9d798a409', label:'contribution welcome',
+    instruction:'Discuss your proposed approach. If no one has already asked, request assignment and wait for the maintainer.'
+  },
+  'zulip/zulip': {
+    sha:'1a67347a41b83a55beb889690048a90683ed11ba', label:'help wanted', command:'@zulipbot claim',
+    instruction:'Follow the preparation steps in the guide before using @zulipbot claim. New contributors can claim one issue at a time.'
+  }
+};
+const issueUrl = x => 'https://github.com/'+x.repo+'/issues/'+x.number;
+const guideUrl = repo => 'https://github.com/'+repo+'/contribute';
+const explicitStop = /\b(?:do not|don['’]t|please avoid|never)\s+(?:ask (?:for (?:an? )?(?:assignment|assign)|to be assigned)|claim|request (?:an? )?assignment|assign yourself|work on (?:this|the issue)|submit (?:a )?(?:pr|pull request)|start work)|\b(?:discussion only|not (?:open|available) for (?:assignment|contribution)|tracking issue only|no (?:pr|prs|pull requests) (?:please|wanted|accepted))\b/i;
+const strip = s => String(s || '').replace(/<!--[\s\S]*?-->/g,'').replace(/\x60{3,}[\s\S]*?\x60{3,}/g,'')
+  .replace(/^>.*$/gm,'').replace(/[*_\x60]/g,'').replace(/\s+/g,' ').trim();
+
+function history(events) {
+  const claims = new Map(), prs = new Map();
+  let restriction = null;
+  for (const e of events || []) {
+    const pr = e.source?.issue;
+    if (pr?.pull_request && /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+$/i.test(pr.html_url || '')) {
+      if (pr.state==='open' || pr.pull_request.merged_at) prs.set(pr.html_url,pr);
+    }
+    if (e.event !== 'commented') continue;
+    const body = strip(e.body);
+    const author = e.user?.login?.toLowerCase();
+    if (!author || !body) continue;
+    if (['OWNER','MEMBER','COLLABORATOR'].includes(e.author_association) && explicitStop.test(body)) restriction = e;
+    if (e.user.type==='Bot' || /\[bot\]$/.test(author)) {
+      const cleared = body.match(/(?:assignment (?:expired|released) for|unassigned)\s+@([\w-]+)/i);
+      if (cleared) claims.delete(cleared[1].toLowerCase());
+      continue;
+    }
+    if (/^(?:\/unassign|@zulipbot abandon)\b|\b(?:no longer working|stepping (?:away|down)|give up (?:my|this)|can['’]t work on this)\b/i.test(body))
+      claims.delete(author);
+    else if (/^(?:\/assign|@zulipbot claim)\b|\b(?:assign (?:this (?:issue )?to )?me|i(?:'m| am|’m) (?:currently )?working on|i(?:'ll| will|’ll) (?:take|work on)|i(?:'d| would|’d) like to work on|can i (?:take|work on|claim))\b/i.test(body))
+      claims.set(author,e);
+  }
+  return {claims:[...claims.values()],prs:[...prs.values()],restriction};
+}
+
+function assess(x, data) {
+  const rule = RULES[x.repo.toLowerCase()];
+  const demo = !!x.sample;
+  const links = [];
+  if (!demo) links.push({name:'Issue on GitHub',url:issueUrl(x)});
+  const checked = data?.checked || 0;
+  const cleanGuide = data?.guide?.url;
+  if (!demo && cleanGuide) links.push({name:'Contribution guide',url:cleanGuide});
+  else if (!demo && rule) links.push({name:'Project rules',url:'https://github.com/'+x.repo+'/blob/main/CONTRIBUTING.md'});
+  const related = history(data?.events);
+  for (const pr of related.prs.slice(0,4)) links.push({name:'Related PR #'+pr.html_url.split('/').pop(),url:pr.html_url});
+  for (const e of [related.restriction,...related.claims.slice(0,2)]) {
+    if (e?.html_url?.toLowerCase().startsWith(issueUrl(x).toLowerCase()+'#issuecomment-'))
+      links.push({name:e===related.restriction?'Maintainer comment':'Possible claim',url:e.html_url});
+  }
+  const problems = [...new Set(data?.problems || [])];
+  const report = (code,label,reason,next,tone='warn',stop=true,draft='') =>
+    ({code,label,reason,next,tone,stop,draft,links,checked,problems,rule,guide:cleanGuide});
+  const alternative = 'Choose another issue or check the latest discussion for a change.';
+  if (x.state!=='open') return report('closed','Closed','GitHub lists this issue as closed.',alternative,'bad');
+  if (x.assignees.length) return report('assigned','Assigned','Assigned to '+x.assignees.map(a=>'@'+a).join(', ')+'.',alternative,'bad');
+  if (x.locked) return report('locked','Locked','The conversation is locked.',alternative,'bad');
+  if (explicitStop.test(strip(x.title+' '+x.body)) || related.restriction)
+    return report('restricted','Do not claim','The issue or a maintainer explicitly restricts assignment or work.','Read the instruction in context and look for a separate task.','bad');
+  if (x.progress)
+    return report('progress','In progress','This work is marked as underway despite having no listed assignee.',alternative,'bad');
+  if (x.blocked) return report('blocked','On hold','A label indicates triage, duplication or a blocker.','Wait for the maintainer to clear the blocker.','bad');
+  const changed = rule && data && data.guide?.sha !== rule.sha;
+  if (changed) problems.push('Project rules changed or could not be verified.');
+  if (rule && !changed && !x.labels.some(s=>s.toLowerCase()===rule.label)) {
+    return report('approval','Awaiting approval','Missing the project’s “'+rule.label+'” label.','Wait for the required label before requesting assignment.');
+  }
+  if (related.prs.length)
+    return report('overlap','Check for overlap','An open or merged pull request references this issue. It may cover only part of the task.','Compare the work with the related PR before deciding whether to ask about remaining scope.');
+  if (related.claims.length)
+    return report('claim','Possible claim','Someone has expressed interest or requested assignment in the discussion.','Check the thread for a response before asking. A request alone does not confirm ownership.');
+  if (demo) return report('practice','Practice issue','Fictional data. No GitHub request was made.','Review this practice plan.','ok',false,'I’d like to help. Could we confirm the scope before I start?');
+  if (!data) return report('preview','Unchecked','No assignee is listed. Discussion and PRs have not been checked.','Check the issue for recent activity.','neutral',false);
+  if (problems.length || !data.guide)
+    return report('partial','Verify on GitHub','Some information is missing or has changed.','Read the current rules, discussion and related pull requests on GitHub before acting.');
+  if (rule?.command==='/assign' && x.author?.toLowerCase()!==x.repo.split('/')[0].toLowerCase())
+    return report('author','Restricted claim','This issue was not confirmed as owner-created. Only the author or repository owner may claim it.','Verify your eligibility in the project guide.');
+  if (rule) return report('request','Check eligibility','The required label is present and no conflicting activity was detected.',rule.instruction,'ok',false,
+    rule.command || 'I’m considering this change. Would this approach fit the scope, and could I request assignment?');
+  return report('review','Review rules','No conflict found in the checked activity. This project’s assignment rules need manual review.',
+    'Read the linked contribution guide and confirm the process before asking.','neutral',false,
+    'I’m interested in helping with this issue. Is this work still needed, and what scope would you recommend?');
+}
+const api={RULES,issueUrl,guideUrl,history,assess};
+if(typeof module!=='undefined') module.exports=api; else root.ScoutRules=api;
+})(typeof window!=='undefined'?window:globalThis);
+</script>
+<script>
+// Read-only GitHub REST client. All public resource paths are constructed here.
+(function(root) {
+'use strict';
+const core = typeof module==='undefined' ? root.RepoScout : require('./core.js');
+const rules = typeof module==='undefined' ? root.ScoutRules : require('./readiness.js');
+const host = 'https://api.github.com';
+const pageSize = 100;
+function safeRepo(repo) {
+  if (typeof repo!=='string' || core.parseRepo(repo)!==repo) throw Error('Invalid repository name.');
+  return repo;
+}
+function number(n) {
+  if (!Number.isSafeInteger(n) || n<1) throw Error('Invalid number.');
+  return n;
+}
+function client(request = root.fetch.bind(root)) {
+  const guides = new Map();
+  async function get(path, signal) {
+    const timer = AbortSignal.timeout(18000);
+    const stop = signal ? AbortSignal.any([signal,timer]) : timer;
+    let response;
+    try {
+      response = await request(host+path, {headers:{Accept:'application/vnd.github+json'},
+        credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',signal:stop});
+    } catch (e) {
+      if (signal?.aborted) throw e;
+      throw Error('Could not reach GitHub. Check your connection and retry.');
+    }
+    if (!response.ok) {
+      const code=response.status;
+      if (code===403 || code===429) {
+        const until = Number(response.headers?.get('x-ratelimit-reset'));
+        const msg = until ? ' Retry after '+new Date(until*1000).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})+'.' : ' Try again later.';
+        throw Error('GitHub denied or rate-limited this request.'+msg);
+      }
+      if (code===404) throw Error('Repository or issue not found. Check that it is public.');
+      if (code===422) throw Error('GitHub could not run that search. Try another language or a repository link.');
+      throw Error('GitHub returned HTTP '+code+'. Retry in a moment.');
+    }
+    return {data:await response.json(),link:response.headers?.get('link') || ''};
+  }
+  async function list(repo, page=1, signal) {
+    const r = await get('/repos/'+safeRepo(repo)+'/issues?state=open&sort=updated&direction=desc&per_page='+pageSize+'&page='+number(page),signal);
+    return {items:core.normalize(r.data, Date.now(), repo), total:r.data.length,
+      next:r.link ? r.link.includes('rel="next"') : r.data.length===pageSize};
+  }
+  async function discover(language='', page=1, signal) {
+    const lang=language.trim();
+    if (lang && !/^[\w.+#-]{1,40}$/.test(lang)) throw Error('Enter a single programming language.');
+    const search = 'is:issue is:open archived:false no:assignee -linked:pr label:"good first issue","help wanted","good-first-issue","beginner","contribution welcome","ready-for-contribution","up for grabs"'+
+      (lang?' language:'+lang:'');
+    const {data} = await get('/search/issues?q='+encodeURIComponent(search)+'&sort=updated&order=desc&per_page='+pageSize+'&page='+number(page),signal);
+    if (!Array.isArray(data.items)) throw Error('Incomplete GitHub search response.');
+    const now=Date.now(), items=[];
+    for (const raw of data.items) {
+      const repo = raw.repository_url?.match(/^https:\/\/api\.github\.com\/repos\/([\w.-]+\/[\w.-]+)$/i)?.[1];
+      if (!repo) continue;
+      items.push(...core.normalize([raw],now,safeRepo(repo)));
+    }
+    if (data.items.length && !items.length) throw Error('No usable issue records were returned. Try another search.');
+    return {items, total:data.items.length,partial:!!data.incomplete_results,
+      next:page<10 && page*pageSize<data.total_count && data.items.length>0, capped:data.total_count>1000 && page===10};
+  }
+  async function one(repo, n, signal) {
+    const {data} = await get('/repos/'+safeRepo(repo)+'/issues/'+number(n),signal);
+    if (data.pull_request) throw Error('This is a pull request. Paste the issue it fixes.');
+    if (data.number!==n || !['open','closed'].includes(data.state)) throw Error('Issue number or state could not be verified.');
+    return core.normalize([data],Date.now(),repo,true)[0];
+  }
+  async function guide(repo,signal,force) {
+    const id=repo.toLowerCase(), saved=guides.get(id);
+    if (!force && saved && Date.now()-saved.time < 300000) return saved.guide;
+    const known = rules.RULES[id];
+    const path = '/repos/'+safeRepo(repo)+(known?'/contents/CONTRIBUTING.md':'/community/profile');
+    const {data}=await get(path,signal);
+    const url=known ? data.html_url : data.files?.contributing?.html_url;
+    if (data.archived) throw Error('This repository is archived.');
+    if (!/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/blob\//i.test(url||'')) throw Error('No contribution guide confirmed.');
+    const info={url,sha:known ? data.sha : null};
+    guides.set(id,{time:Date.now(),guide:info});
+    return info;
+  }
+  async function check(repo,n,signal,force=false) {
+    const item = await one(repo,n,signal);
+    const info={events:[],guide:null,problems:[]};
+    const [thread,policy]=await Promise.allSettled([
+      get('/repos/'+repo+'/issues/'+n+'/timeline?per_page=100',signal),
+      guide(repo,signal,force)
+    ]);
+    if (signal?.aborted) throw signal.reason;
+    if (thread.status==='fulfilled' && Array.isArray(thread.value.data)) {
+      info.events=thread.value.data;
+      if (thread.value.link.includes('rel="next"') || info.events.length===100 ||
+          info.events.filter(e=>e.event==='commented').length<item.comments)
+        info.problems.push('Only part of this discussion was available.');
+    } else info.problems.push('Timeline unavailable. '+(thread.reason?.message||''));
+    if (policy.status==='fulfilled') info.guide=policy.value;
+    else info.problems.push(policy.reason.message);
+    info.checked=Date.now();
+    return {item,decision:rules.assess(item,info)};
+  }
+  return {one,list,check,discover};
+}
+const api={client};
+if(typeof module!=='undefined') module.exports=api; else root.ScoutGitHub=api;
+})(typeof window!=='undefined'?window:globalThis);
+</script>
+<script>
+// RepoScout's original pixel landscape. Fixed canvas coordinates keep the artwork
+// identical in an offline demo, at desktop scale and on small screens.
+(function(){
+'use strict';
+const canvas=document.getElementById('landscape');
+const c=canvas.getContext('2d');
+let seed=17011;
+function rand(){seed=(seed*16807)%2147483647;return seed/2147483647;}
+function rect(x,y,w,h,col){c.fillStyle=col;c.fillRect(Math.round(x),Math.round(y),Math.round(w),Math.round(h));}
+function circle(x,y,r,col){
+  for(let j=-r;j<=r;j++){const k=Math.round(Math.sqrt(r*r-j*j));rect(x-k,y+j,2*k+1,1,col);}
+}
+function path(a,b,col,thick=1){
+  let d=Math.max(Math.abs(b[1]-a[1]),Math.abs(b[0]-a[0]));
+  for(let i=0;i<=d;i++)rect(a[0]+(b[0]-a[0])*i/d,a[1]+(b[1]-a[1])*i/d,thick,thick,col);
+}
+function star(x,y,k,col){rect(x-k,y,2*k+1,1,col);rect(x,y-k,1,2*k+1,col);}
+const W=480,H=284,ground='#081314';
+const sky=c.createLinearGradient(0,0,0,180);
+['#081314','#092327','#124748','#357774','#83b798','#ffb66d'].forEach((s,i)=>sky.addColorStop(i/5,s));
+rect(0,0,W,H,sky);
+const glow=c.createRadialGradient(280,123,8,280,123,122);
+glow.addColorStop(0,'#ffb164b5');glow.addColorStop(1,'#edaf6800');
+rect(0,0,W,H,glow);
+for(let i=0;i<153;i++)rect(rand()*W,rand()*95,1,1,['#b1f6da','#68aba7','#397373'][i%3]);
+for(const [x,y,k] of [[117,55,1],[192,79,2],[211,37,1],[323,40,2],[383,84,1],[415,28,1],[255,57,1],[296,23,1],[156,18,2]])star(x,y,k,'#d6ffe6');
+for(let i=0;i<29;i++)rect(350+i,56-Math.round(i*.49),2,1,'rgba(187,255,222,'+(1-i/29)+')');
+circle(278,111,33,'#ffae57');circle(278,110,32,'#ffd686');
+for(let i=0;i<10;i++){const j=3+i*3;const k=Math.floor(Math.sqrt(33*33-j*j));rect(278-k,111+j,k*2,1+i/6,'#ffac62');}
+for(let i=0;i<34;i++){
+  const x=Math.floor(50+rand()*420),y=Math.floor(55+rand()*83);
+  const color=y>105?'#ffc78c87':'#82bfa947';
+  for(let j=0;j<4;j++)rect(x+rand()*22,y+rand()*4,rand()*32+3,rand()*1.6+.4,color);
+}
+// A ridge is a piecewise path, with clusters of broken light on the sun-facing side.
+function ridge(pts,colors,base,rough=1){
+  let offset=0;
+  for(let x=0,s=0;x<W;x++){
+    while(x>pts[s+1][0])s++;
+    const [a,u]=pts[s],[b,v]=pts[s+1], f=(x-a)/(b-a);
+    offset=offset*.73+(rand()-.5)*rough*3;
+    const y=Math.floor(u+(v-u)*f+offset);
+    const lit=(v>u)===(a<276);
+    rect(x,y,1,Math.max(0,base-y),colors[0]);
+    if(colors.length===1)continue;
+    const near=v>u?f:1-f, snow=Math.max(0,1-near*1.9);
+    const d=Math.max(0,Math.floor((lit?13:4)*snow+(lit?6:1)+rand()*4+offset*2));
+    rect(x,y,1,d,lit?colors[2]:colors[1]);
+    if (near<.5)rect(x,y,1,Math.max(0,d*.42+rand()*3-1),lit?colors[3]:colors[2]);
+    if(rand()<.62){
+      const len=1+Math.floor(rand()*(lit?23:12));
+      const start=y+d+Math.round(rand()*6);
+      path([x,start],[x+(v>u?1:-1)*Math.round(len*.67),start+len],colors[1],1);
+    }
+  }
+}
+ridge([[0,112],[102,123],[132,94],[160,118],[179,93],[232,126],[269,115],[300,135],[355,91],[390,110],[433,81],[480,120]],['#447d75','#5a9a8a','#87b79c','#fdd495'],188,.65);
+ridge([[0,101],[90,147],[128,120],[141,127],[167,104],[178,110],[212,69],[232,95],[239,91],[272,126],[293,143],[318,132],[358,103],[383,117],[406,89],[480,139]],['#1b5355','#2a7270','#63ab91','#ffdb9b'],191,1.2);
+ridge([[0,170],[117,161],[142,142],[151,149],[183,112],[193,124],[206,116],[220,134],[230,131],[257,151],[281,160],[329,128],[345,123],[361,106],[388,121],[425,102],[480,138]],['#154246','#1a5d59','#38947d','#96d299'],190,1);
+// Summit marker
+rect(212,52,1,19,'#112e33');rect(213,53,1,16,'#8dd7ae');
+for(let i=0;i<15;i++)rect(213+i,53+Math.round(i/4),1,Math.max(1,8-Math.floor(i/2)),i<9?'#ff9753':'#fa673d');
+function pine(x,y,h,col,light){
+  rect(x,y-h,Math.max(1,h*.04),h,col);
+  for(let i=2;i<h*.91;i++){
+    const w=Math.floor((i*.23+.45)*(1-((i/Math.max(3,Math.floor(h/7)))%1)*.6)+rand()*1.5);
+    rect(x-w,y-h+i,2*w+1,1,col);
+    if(light && i%3!==0)rect(x-w,y-h+i,Math.max(1,w*.3),1,light);
+  }
+}
+function forest(points,color,size,base){
+  for(let x=0,s=0;x<W;x++){
+    while(x>points[s+1][0])s++;
+    const p=points[s],q=points[s+1], y=p[1]+(q[1]-p[1])*(x-p[0])/(q[0]-p[0]);
+    rect(x,y,1,base-y,color);
+    if(rand()>.42)pine(x,Math.round(y+2),Math.round(2+rand()*size),color);
+  }
+}
+forest([[0,151],[151,131],[208,152],[258,166],[305,164],[339,145],[408,129],[480,146]],'#113a3c',6,190);
+forest([[0,152],[129,142],[188,166],[229,170],[250,177],[315,164],[355,154],[480,132]],'#0e3032',9,191);
+const lake=c.createLinearGradient(0,175,0,231);
+lake.addColorStop(0,'#65bfa2');lake.addColorStop(1,'#145757');
+rect(120,175,285,62,lake);
+for(let i=0;i<675;i++){
+  const y=rand()*58, x=115+rand()*285;
+  rect(x,175+y,1+rand()*13,1,Math.abs(x-265)<7+y*.6 && rand()>.25 ? '#ffcc7d' : ['#12605b','#318778','#8ad9ab'][i%3]);
+}
+forest([[0,179],[80,164],[145,160],[179,172],[205,177],[230,187],[172+100,222],[300,231],[341,183],[368,154],[480,128]],'#0c282c',0,237);
+for(let j=0;j<55;j++){
+  const mid = 259+Math.sin(j/9)*18+j*.5;
+  const span = Math.max(6,89-1.45*j);
+  rect(mid-span,181+j,span*2,1,j<23?'#347f73':'#1f625f');
+  for(let k=0;k<10;k++){
+    const x=mid+rand()*span*2-span;
+    rect(x,j+181,1+rand()*8,1,Math.abs(x-269)<10+j*.39&&rand()>.37?'#ffd78e':(rand()>.5?'#5bb198':'#123e42'));
+  }
+}
+forest([[0,176],[135,171],[209,202],[247,220],[273,242],[324,212],[390,172],[480,167]],'#0a2225',13,H);
+for(let i=0;i<36;i++){
+  const x=92+rand()*126;pine(Math.round(x),Math.round(210+(x-178)*.4),Math.floor(rand()*48+20),'#091d1f','#16433c');
+}
+forest([[0,171],[155,211],[241,248],[315,255],[355,246],[480,186]],'#07191b',28,H);
+// Foreground overlook and the scout.
+const rock='#09191b';
+for(let y=187;y<H;y++){
+  const x=Math.round(308+Math.max(0,y-199)*.73+Math.sin(y/5)*5+(rand()-.5)*3);
+  rect(x,y,W-x,1,rock);
+  if(y<235)rect(x,y,6+rand()*6,1,'#143832');
+}
+for(let x=302;x<480;x++){
+  const y=184+Math.sin(x/9)*2+rand()*2;
+  rect(x,y,1,7,rock);rect(x,y,1,rand()*4+1,'#22604b');
+  if(rand()>.35)rect(x,y-1,2,rand()*2,'#93bc69');
+  if(rand()>.78)rect(x,y-4,1,4,'#567e42');
+}
+for(const [x,y,h] of [[465,178,129],[434,189,79],[451,181,98],[418,195,58],[397,194,36],[479,193,99],[123,221,80],[164,229,68],[188,236,49]])pine(x,y,h,'#07191b','#154139');
+const sprite=[
+'       yyyy        ',
+'     yyooooor      ',
+'    yyooooooor     ',
+'   yoooorrrrro     ',
+'  yyyyyyyooooor    ',
+'  nnnnnnnnnnnnn    ',
+'    ssnssssnnn     ',
+'    ssnnssnnnn     ',
+'     snssnnnnn     ',
+'      orrrrrroorr  ',
+'     yoooooorr  rro',
+'    yooorrrrrnnn   ',
+'   yoornnnttttttn  ',
+'   yoornntggggggn  ',
+'   orronntggggggn  ',
+'   orronnttnnnntn  ',
+'   orrnnntgggggtn  ',
+'   snnoontttttttn  ',
+'    noorrnnnnnnn   ',
+'    nnnnnnnnnnn    ',
+'    nnttnnnntnn    ',
+'   nnttnn nntnn    ',
+'   nntnn  nntnn    ',
+'   nnnnn  nnnnn    ',
+'  nnnnnn  nnnnnn   '];
+const pal={y:'#ffdb8c',o:'#ff9447',r:'#c8492e',s:'#d8905a',n:'#08171c',t:'#276354',g:'#4b9980'};
+sprite.forEach((row,y)=>[...row].forEach((v,x)=>{if(pal[v])rect(324+x,161+y,1,1,pal[v]);}));
+for(let i=0;i<22;i++){
+  const x=350+rand()*121,y=198+rand()*44;
+  rect(x,y,1,1,'#88eeaa');
+}
+const shade=c.createLinearGradient(0,0,190,0);
+shade.addColorStop(0,ground);shade.addColorStop(.38,'#081314c9');shade.addColorStop(1,'#08131400');rect(0,0,W,H,shade);
+const base=c.createLinearGradient(0,213,0,H);
+base.addColorStop(0,'#08131400');base.addColorStop(.95,ground);rect(0,210,W,H,base);
+})();
+</script>
+<script>
+// Small pixel sprites for navigation, matching the landscape.
+(function(){
+'use strict';
+const palette={m:'#8befb8',g:'#3fad85',h:'#1e6a62',b:'#092022',c:'#c2dbd5',w:'#eefff5',y:'#ffe8a4',o:'#ffbb64',r:'#db7549',a:'#b3a1ff',p:'#816cc8',d:'#504588',l:'#ded5ff'};
+const pixels={
+ brand:[
+ '....mmm.......mmm....',
+ '...mmmmm.....mmmmm...',
+ '...mmgmm.....mmgmm...',
+ '..mmmgmmm...mmmgmmm..',
+ '..mmmgmmmmmmmmmgmmm..',
+ '.mmmmmmmmmmmmmmmmmmm.',
+ '.mmmmmmmmm.mmmmmmmmm.',
+ '..gggggg.....gggggg..',
+ '.gmmmmmmg...gmmmmmmg.',
+ 'gmmmbbbmmg.gmmmbbbmmg',
+ 'gmmwwbbbmg.gmmwwbbbmg',
+ 'gmmwbbbbmg.gmmwbbbbmg',
+ 'gmmbbbbbmg.gmmbbbbbmg',
+ '.gmmbbbmg...gmmbbbmg.',
+ '..gmmmmg.....gmmmmg..',
+ '...gggg.......gggg...'],
+ compass:[
+ '........mmmm........',
+ '......mmggggmm......',
+ '....mmggggggggmm....',
+ '...mgggbbbmbbbggm...',
+ '..mggbbhhhhhhbbggm..',
+ '..mgbbhhhhhhhhwbgm..',
+ '.mgbbhhhhhhhwwwbbgm.',
+ '.mgbhhhhhhwwwmhhbgm.',
+ '.mgbhhhhwwwmmhhhbgm.',
+ '.mgbmhhhwwgghhhmbgm.',
+ '.mgbhhhgggghhhhhbgm.',
+ '.mgbhhgggghhhhhhbgm.',
+ '.mgbbgggghhhhhhbbgm.',
+ '..mgbgghhhhhhhbbgm..',
+ '..mggbbhhhmhhhbgmm..',
+ '...mgggbbbbbbbggm...',
+ '....gmggggggggmg....',
+ '......gmmmmmmg......',
+ '........gggg........'],
+ folders:[
+ '....................',
+ '...yyyyyy...........',
+ '..yooooooy..........',
+ '..yoooooooyyyyyyyy..',
+ '..yooooooooooooooy..',
+ '..yooooooooooooooy..',
+ '..yrrrrrrrrrrrrrry..',
+ '..yrryyyyyyyyyyyyyyy',
+ '..yryooooooooooooooy',
+ '..yryoooooooooooooy.',
+ '..ryooooooooooooooy.',
+ '..ryoooooooooooooy..',
+ '..yooooooooooooooy..',
+ '..yoooooooooooooy...',
+ '.yooooooooooooooy...',
+ '.yoooooooooooooy....',
+ '.rrrrrrrrrrrrrrr....'],
+ game:[
+ '....................',
+ '.........plll.......',
+ '.........p..........',
+ '...llllllplllllll...',
+ '..laaaaaaaaaaaaaal..',
+ '..laaaddaaaaaaaaal..',
+ '.laaaaddaaaaaawwaaL.',
+ '.laaddddddaawwaaaal.',
+ 'laaaaaddaaaaaaaaaaal',
+ 'laaaaaddaaaaaaaaaaal',
+ 'laaaaaaappppaaaaaaal',
+ 'laaaaappddddppaaaaal',
+ 'laaaapd......dpaaaal',
+ 'laaapd........dpaaal',
+ '.pppd..........dppp.',
+ '..dd............dd..'],
+ bookmark:['..cccccccc..','..c......c..','..c......c..','..c......c..','..c......c..','..c......c..','..c..cc..c..','..c.c..c.c..','..cc....cc..','..c......c..'],
+ filled:['..mmmmmmmm..','..mmmmmmmm..','..mmmmmmmm..','..mmmmmmmm..','..mmmmmmmm..','..mmmmmmmm..','..mmmmmmmm..','..mmm..mmm..','..mm....mm..','..m......m..'],
+ person:['....cccc....','...c....c...','...c....c...','...c....c...','....cccc....','............','...cccccc...','..c......c..','.c........c.','.c........c.'],
+ repo:['..cccccccc..','.c.......c..','.c.c.....c..','.c.......c..','.c.......c..','.c.......c..','.ccccccccc..','.c.......c..','..cccccccc..','....cc......'],
+ github:['..c......c..','..cccccccc..','.cccccccccc.','.cccccccccc.','.cccccccccc.','..cccccccc..','....cccc....','c...cccc....','.ccccccc....','....cccc....']
+};
+function pixel(canvas,name) {
+  const rows=pixels[name],ctx=canvas.getContext('2d');
+  const dx=Math.floor((canvas.width-rows[0].length)/2),dy=Math.floor((canvas.height-rows.length)/2);
+  rows.forEach((row,y)=>[...row].forEach((key,x)=>{
+    if(!palette[key.toLowerCase()])return;
+    ctx.fillStyle=palette[key.toLowerCase()]; ctx.fillRect(dx+x,dy+y,1,1);
+  }));
+}
+function icon(name) {
+  const c=document.createElement('canvas');
+  c.width=12;c.height=12;c.setAttribute('aria-hidden','true');pixel(c,name);return c;
+}
+document.querySelectorAll('[data-pixel]').forEach(c=>pixel(c,c.dataset.pixel));
+document.querySelectorAll('[data-icon]').forEach(n=>n.append(icon(n.dataset.icon)));
+document.querySelector('link[rel=icon]').href=document.querySelector('[data-pixel=brand]').toDataURL();
+window.scoutIcon=icon;
+})();
+</script>
+<script>
+(function() {
+'use strict';
+const core=window.RepoScout, rules=window.ScoutRules, api=window.ScoutGitHub.client();
+const $=id=>document.getElementById(id);
+const PROFILE='reposcout.contributor-profile.v1', SAVED='reposcout.saved.v2';
+const interestNames={ai:'AI / ML',devops:'DevOps',design:'Design / UX'};
+const nice=s=>Object.hasOwn(interestNames,s)?interestNames[s]:s[0].toUpperCase()+s.slice(1);
+const time=ms=>new Date(ms).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+const repoUrl=repo=>'https://github.com/'+repo;
+const unique=xs=>[...new Set(xs)];
+const modal=$('modal');
+let tourTimer;
+function el(tag,cls,text) {
+  const n=document.createElement(tag);
+  if(cls) n.className=cls;
+  if(text!==undefined) n.textContent=text;
+  return n;
+}
+function button(text,fn,cls='soft') {
+  const n=el('button',cls,text);
+  n.type='button'; n.onclick=fn;
+  return n;
+}
+function link(text,url,cls='') {
+  const n=el('a',cls,text);
+  n.href=url;n.target='_blank';n.rel='noopener noreferrer';
+  return n;
+}
+function message(id,text,error=false) {
+  const n=$(id); n.textContent=text; n.hidden=!text;
+  n.classList.toggle('error',error);
+}
+let toastTimer;
+function toast(text) {
+  const n=$('toast');
+  (modal.open?modal:document.body).append(n);
+  message('toast',text);clearTimeout(toastTimer);
+  toastTimer=setTimeout(()=>message('toast',''),3400);
+}
+function read(key,def){
+  try{return JSON.parse(window.localStorage.getItem(key)??'null')??def;}catch{return def;}
+}
+function save(key,value) {
+  try{
+    if(value===null) window.localStorage.removeItem(key);
+    else window.localStorage.setItem(key,JSON.stringify(value));
+  }catch{toast('Browser storage is unavailable. Changes will last until reload.');}
+}
+function bookmarks() {
+  const items=read(SAVED,[]);
+  if(!Array.isArray(items))return [];
+  return items.slice(0,60).filter(x=>{
+    try{
+      const target=core.parseTarget(x.key);
+      return target.number && x.key===target.repo+'#'+target.number && typeof x.title==='string';
+    }catch{return false;}
+  });
+}
+if(window.matchMedia) {
+  const compact=window.matchMedia('(max-width: 480px)');
+  const resize=()=>{ $('repo').placeholder=compact.matches?'GitHub link':'GitHub repo or issue URL'; };
+  resize(); compact.addEventListener?.('change',resize);
+}
+let saved=bookmarks(), profile=core.normalizeProfile(read(PROFILE,{}));
+let mode='home', targets=[], issues=[], pages=[], failures=[], examined=0, exact=false, language='';
+let epoch=0, busy=false, controller=null, inspection=null, selected=null, dialogMode='', typing, visible=[];
+const decisions=new Map();
+const initialStates=new WeakMap();
+let wantExact=false;
+const savedPageSize=6;
+function updateSavedCount() {
+  $('savedCount').hidden=!saved.length;
+  $('savedCount').textContent=saved.length;
+}
+function setProfileFields() {
+  $('interest').value=profile.interest;$('experience').value=profile.experience;
+  $('skills').value=profile.skills.join(', ');updateHeader();
+}
+function updateHeader() {
+  $('profileBtn').classList.toggle('active',core.hasProfile(profile));
+  $('profileBtn').title=profileLabel() || 'Set a contributor profile';
+}
+function profileLabel(p=profile){
+  return [p.experience!=='any' && nice(p.experience),p.interest!=='any' && nice(p.interest),...p.skills].filter(Boolean).join(' + ');
+}
+function applyProfile(reset=false) {
+  clearTimeout(typing);
+  profile=reset ? core.normalizeProfile() : core.normalizeProfile({
+    experience:$('experience').value,interest:$('interest').value,skills:$('skills').value
+  });
+  if(reset)setProfileFields();
+  const tooMany=$('skills').value.split(',').filter(s=>s.trim()).length>12 || $('skills').value.split(',').some(s=>s.trim().length>50);
+  $('profileHint').textContent=tooMany?'Using up to 12 skills, each at most 50 characters.':'';
+  save(PROFILE,core.hasProfile(profile)?profile:null);
+  updateHeader();
+  if(!core.hasProfile(profile))exact=false;
+  if(profile.experience==='any')$('unknown').checked=false;
+  if(mode!=='home')render();
+}
+function resetFilters() {
+  $('query').value=''; $('sort').value='fit'; $('unassigned').checked=mode!=='saved';
+  $('starter').checked=false;$('hideBlocked').checked=mode!=='saved'; $('unknown').checked=false;exact=false;
+}
+function openModal(kind,title) {
+  clearTimeout(tourTimer);
+  dialogMode=kind;wantExact=false;
+  const info=kind==='issue'||kind==='how';
+  $('formBody').hidden=info;$('plan').hidden=!info;
+  $('plan').replaceChildren();$('dialogTitle').textContent=title;
+  modal.classList.toggle('wide',info);
+  message('formError','');message('toast','');
+  if(!info){
+    $('formBody').prepend($('profileFields'));
+    $('profileFields').hidden=kind==='compare';
+    $('compareFields').hidden=kind!=='compare'; $('discoverFields').hidden=kind!=='discover';
+    $('submitForm').textContent={profile:'Done',discover:'Find issues',compare:'Compare repositories'}[kind];
+    $('formBlurb').textContent={
+      profile:'Optional. Saved on this browser. Matching looks at task text, skills and difficulty labels.',
+      discover:'GitHub receives the language and a public issue search. Your profile ranks the results locally. Leave all fields empty to browse.',
+      compare:'Up to 8 public repos. Share the list with your team after loading. Only repository names appear in the link.'
+    }[kind];
+  }
+  if(!modal.open)modal.showModal();
+  modal.scrollTop=0;
+}
+function restoreFields(){
+  if(mode!=='home'){
+    $('profileHost').append($('profileFields'));
+    $('profileFields').hidden=false;
+  }
+}
+function closeModal(){
+  if(!modal.open)return;
+  modal.close();restoreFields();
+}
+modal.addEventListener('close',()=>{
+  if(modal.open)return;
+  clearTimeout(tourTimer);
+  inspection?.abort();inspection=null;selected=null;
+  if(dialogMode==='profile'||dialogMode==='discover')applyProfile();
+  restoreFields();dialogMode='';message('toast','');
+});
+$('close').onclick=closeModal;
+modal.addEventListener('click',e=>{
+  if(e.target===modal && (e.clientX<modal.getBoundingClientRect().left || e.clientX>modal.getBoundingClientRect().right))closeModal();
+});
+$('profileBtn').onclick=()=>openModal('profile','My profile');
+$('discover').onclick=()=>openModal('discover','Find a project');
+$('compare').onclick=()=>openModal('compare','Compare repos');
+$('experience').onchange=$('interest').onchange=()=>applyProfile();
+$('skills').oninput=()=>{clearTimeout(typing);typing=setTimeout(()=>applyProfile(),220);};
+$('skills').onchange=()=>applyProfile();
+$('resetProfile').onclick=()=>applyProfile(true);
+$('resetFilters').onclick=()=>{resetFilters();render();};
+$('toggleFilters').onclick=()=>{
+  const show=$('rail').classList.toggle('expanded');
+  $('toggleFilters').textContent=show?'Hide filters':'Show filters';
+  $('toggleFilters').setAttribute('aria-expanded',String(show));
+};
+$('submitForm').onclick=()=>{
+  const kind=dialogMode;
+  if(kind!=='compare') applyProfile();
+  if(kind==='profile'){
+    if(wantExact){
+      if(!core.hasProfile(profile)){message('formError','Choose a level, interest or skill to filter by.',true);return;}
+      exact=true;render();
+    }
+    closeModal();return;
+  }
+  if(kind==='compare'){
+    try{const names=core.repoList($('repos').value);closeModal();return start('compare',names);}
+    catch(e){message('formError',e.message,true);return;}
+  }
+  const lang=$('language').value.trim();
+  if(lang&&!/^[\w.+#-]{1,40}$/.test(lang)){message('formError','Enter one language, for example Python.',true);return;}
+  closeModal();return start('discover',[],lang);
+};
+$('formBody').addEventListener('keydown',e=>{
+  if(e.key==='Enter' && e.target.tagName==='INPUT'){e.preventDefault();$('submitForm').click();}
+});
+$('how').onclick=()=>{
+  openModal('how','How RepoScout works');
+  const plan=$('plan');
+  for(const [title,copy] of [
+    ['Explore or discover','Paste a public GitHub link, compare up to eight repositories, or search for unassigned issues with contribution labels. The demo works offline.'],
+    ['Rank all or match only','Rank all scores every issue left by your filters. Matching only requires evidence for each selected field, including at least one listed skill. Unknown difficulty is optional. Best fit orders by score.'],
+    ['Check before starting','Open an issue to check assignment, recent discussion, related pull requests and project rules. A fit score estimates relevance. It cannot confirm availability, difficulty or eligibility.'],
+    ['Privacy and limits','This browser stores your profile and saved issue titles. Public lookups go to GitHub. A shared link contains repository names only. No account, tokens, tracking or automated comments. GitHub limits requests and some histories may be incomplete.']
+  ])plan.append(el('h3','',title),el('p','',copy));
+  plan.append(button('30-second tour',tour,'primary'),el('p'),link('Source code and scoring details',repoUrl('V-Vekaria/RepoScout')));
+};
+function tour(){
+  openModal('how','Should I take this issue?');
+  const url=repoUrl('open-telemetry/opentelemetry-ecosystem-explorer')+'/issues/636';
+  const slides=[
+    ['An issue that looks available','Unassigned · Help wanted','OpenTelemetry’s Explorer project had an open issue about making information accessible to agents. A contributor could find it even with linked PRs filtered out.'],
+    ['Check beyond the labels','Read the issue text','A helpful label can also be an invitation to discuss ideas. Check the description for explicit instructions before asking for work.'],
+    ['Read the maintainer’s instruction','Do not claim','“Please do not ask to be assigned.” This issue was kept open for ongoing discussion. The instruction takes priority over its help wanted label.'],
+    ['Choose a separate task','Look for “contribution welcome”','Review the project guide and check for a separate implementation issue. Open the four-issue replay to try the filters and see how an existing pull request affects a match.']
+  ];
+  let index=0,playing=!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const panel=el('div','tour'),count=el('p','sub'),heading=el('h3'),tag=el('span','tag'),body=el('p');
+  panel.setAttribute('aria-live','polite');
+  panel.append(count,heading,tag,body);
+  const actions=el('div','actions');
+  function pause(){clearTimeout(tourTimer);playing=false;}
+  const back=button('Previous',()=>{pause();index--;draw();});
+  const toggle=button('Pause',()=>{playing=!playing;if(index===3&&playing)index=0;draw();});
+  const next=button('Next',()=>{pause();index++;draw();});
+  const go=button('Try the replay',()=>{pause();closeModal();start('replay');},'primary');
+  actions.append(back,toggle,next,go);
+  const links=el('div','actions');
+  links.append(link('Source issue #636',url),link('Project guide',repoUrl('open-telemetry/opentelemetry-ecosystem-explorer')+'/blob/6f751aa438cf42f2991e8542ad8494dacfd9c39d/CONTRIBUTING.md#L39-L45'));
+  $('plan').append(panel,actions,el('p','sub','Historical example · 30 Dec 2026 · 30 seconds'),links);
+  function draw(){
+    clearTimeout(tourTimer);
+    count.textContent='Step '+(index+1)+' of 4 · OpenTelemetry Explorer #636';
+    const slide=slides[index];heading.textContent=slide[0];tag.textContent=slide[1];body.textContent=slide[2];
+    tag.className='tag '+['neutral','warn','bad','ok'][index];
+    back.disabled=index===0;next.hidden=index===3;go.hidden=index!==3;
+    toggle.textContent=playing?'Pause':index===3?'Replay':'Play';
+    if(playing)tourTimer=setTimeout(()=>{
+      if(!modal.open||dialogMode!=='how')return;
+      if(index===3)pause();else index++;
+      draw();
+    },7500);
+  }
+  draw();
+}
+function demoItems() {
+  const sample=(number,title,labels,days,body,who=[])=>({number,title,labels,body,
+    updated_at:new Date(Date.now()-days*86400000).toISOString(),assignees:who.map(login=>({login})),state:'open',comments:2});
+  return core.normalize([
+    sample(12,'Clarify local setup steps',['documentation','good first issue'],4,
+      'Write a short Python setup tutorial in the README. Cover installing dependencies and starting the example.'),
+    sample(18,'Add validation for empty config',['help wanted','bug','intermediate'],7,
+      'Update the Python backend to reject empty configuration and return a useful validation error.'),
+    sample(21,'Improve error message when connection fails',['bug','frontend','advanced'],18,
+      'The React and TypeScript user interface should display a helpful message when a connection fails.'),
+    sample(24,'Add integration tests for retry logic',['help wanted','testing'],3,
+      'Cover the retry logic with a suite of integration tests that use a mock response.', ['maintainer']),
+    sample(29,'Investigate intermittent sync failure',['bug','needs-triage'],112,'Investigate failure.'),
+    sample(31,'Document output file format',['documentation'],45,
+      'Update the documentation and README with a Python example that explains each field in the output file format.')
+  ],Date.now(),'demo/sample-project').map(item=>({...item,sample:true}));
+}
+function replayItems(){
+  const examples=[
+    [25,'Improve keyboard navigation in the extension popup',['help wanted','ready-for-contribution'],'Improve accessibility using React, HTML and CSS. Review the tab order and focus indicators.'],
+    [192,'Keep nested code examples intact in local summaries',['good first issue','Medium','ready-for-contribution'],'Fix nested Markdown blocks in the local scraper.\\n### Steps to reproduce\\nUse an HTML example.\\n### Out of Scope\\nUI changes'],
+    [191,'Preserve file status when merging handoffs',['good first issue','Medium','ready-for-contribution'],'Preserve the other files and add a regression test.\\n### Pre-Submission Checks\\nI removed all API keys.'],
+    [11,'List supported browsers on the website',[],'']
+  ];
+  return core.normalize(examples.map(([number,title,labels,body])=>({number,title,labels,body:body.replaceAll('\\n','\n'),state:'open',
+    updated_at:'2026-12-30T16:00:00Z'})), Date.parse('2026-12-30T16:35:00Z'),'vib3withsimran/AI-Context-Companion').map(item=>({...item,replay:true}));
+}
+// Historical evidence is isolated from live checks. The four cards keep their
+// original shortlist state so changes in availability can be seen on inspection.
+function replayCheck(item) {
+  const rule=rules.RULES[item.repo.toLowerCase()];
+  const snapshot={...item,...(item.number===192?{assignees:['VenomousVoid']}: {})};
+  const guide={sha:rule.sha,url:repoUrl(item.repo)+'/blob/65108e903a534883e5363afadb76f1b81691f041/CONTRIBUTING.md'};
+  const events=item.number===25?[{event:'cross-referenced',source:{issue:{
+    html_url:repoUrl(item.repo)+'/pull/30',pull_request:{},state:'open'}}}]:[];
+  return rules.assess(snapshot,{events,guide});
+}
+function navigateHome(){
+  closeModal();epoch++;controller?.abort();inspection?.abort();busy=false;mode='home';
+  targets=[];issues=[];visible=[];pages=[];decisions.clear();failures=[];resetFilters();
+  $('workspace').hidden=true;$('welcome').hidden=false;$('repo').value='';$('load').disabled=false;
+  $('homeNote').hidden=false;message('status','');$('issues').replaceChildren();
+  if(location.hash)history.replaceState(null,'',location.pathname+location.search);
+  window.scrollTo(0,0);
+}
+$('home').onclick=$('startOver').onclick=navigateHome;
+$('demo').onclick=()=>start('demo');
+$('saved').onclick=()=>start('saved');
+$('repoForm').onsubmit=e=>{
+  e.preventDefault();
+  try{
+    const {repo,number}=core.parseTarget($('repo').value);
+    return start('repo',[repo],'',number);
+  }catch(err){$('homeNote').hidden=true;message('status',err.message,true);}
+};
+async function pool(jobs,fn){
+  const result=[];let index=0;
+  async function work(){
+    while(index<jobs.length) {
+      const i=index++;
+      try{result[i]={ok:true,value:await fn(jobs[i])};}
+      catch(error){result[i]={ok:false,error};}
+    }
+  }
+  await Promise.all(Array.from({length:Math.min(jobs.length,3)},work));
+  return result;
+}
+function merge(items) {
+  const map=new Map(issues.map(x=>[x.key,x]));
+  for (const x of items) if(!decisions.has(x.key))map.set(x.key,x);
+  issues=[...map.values()];
+}
+function start(kind,repos=[],lang='',focus=null,refresh=false) {
+  const id=++epoch; controller?.abort();controller=new AbortController();inspection?.abort();
+  mode=kind;targets=repos;language=lang;issues=[];pages=[];failures=[];examined=0;decisions.clear();
+  if(!refresh)resetFilters();
+  busy=false;message('notice','');$('workTitle').textContent={
+    demo:'Sample project',replay:'Four-issue replay',saved:'Saved issues',repo:repos[0],compare:'Compare repos',
+    discover:lang?'Discover · '+lang:'Discover issues'
+  }[mode];
+  $('welcome').hidden=true;$('workspace').hidden=false;
+  $('rail').classList.remove('expanded');$('toggleFilters').textContent='Show filters';$('toggleFilters').setAttribute('aria-expanded','false');
+  restoreFields();$('workTitle').focus({preventScroll:true});window.scrollTo(0,0);
+  if(kind==='demo'||kind==='replay'){
+    issues=kind==='demo'?demoItems():replayItems();examined=issues.length;
+    message('notice',kind==='demo'?'Fictional issues for practice. The demo works offline.':'Replay · 30 Dec 2026. Simplified issues from the original shortlist. Try Advanced + Frontend, then Matching only. Open a snapshot to see what changed.');
+    render();return;
+  }
+  const jobs=kind==='saved'?saved.map(s=>({...core.parseTarget(s.key),saved:s})):
+    kind==='discover'?[{discover:true,page:1}]:repos.map(repo=>({repo,page:1}));
+  if(kind==='saved')pages=jobs.splice(savedPageSize);
+  if(focus) {
+    // Start the specific issue check even if the list is incomplete or the issue is closed.
+    const ref={repo:repos[0],number:focus,key:repos[0].toLowerCase()+'#'+focus};
+    inspect(ref);
+  }
+  return loadBatch(jobs,id);
+}
+async function loadBatch(jobs,id=epoch) {
+  if(busy || id!==epoch)return;
+  busy=true;render();
+  const signal=controller.signal;
+  const result=await pool(jobs,async job=>{
+    if(signal.aborted) throw Error('Cancelled.');
+    if(job.saved)return {items:[await api.one(job.repo,job.number,signal)],total:1};
+    if(job.discover)return api.discover(language,job.page,signal);
+    return api.list(job.repo,job.page,signal);
+  });
+  if(id!==epoch)return;
+  for(const [i,r] of result.entries()){
+    const job=jobs[i];
+    if(!r.ok){
+      failures.push({job,reason:r.error.message});continue;
+    }
+    const v=r.value;
+    if(job.saved && !saved.some(s=>s.key===job.saved.key))continue;
+    examined+=v.total;merge(v.items);
+    if(v.next)pages.push({...job,page:job.page+1});
+    if(v.partial || v.capped)message('notice',v.partial?'GitHub returned a partial search. Narrow by language or retry.':'GitHub’s search limit was reached. Try a narrower language.');
+    if(job.saved) {
+      const item=v.items[0], state=rules.assess(item);
+      if(job.saved.state!==state.code) item.changed='Changed since saving: '+state.label;
+    }
+  }
+  busy=false;render();
+}
+
+
+async function copyText(text,done) {
+  try{await navigator.clipboard.writeText(text);toast(done);}
+  catch{window.prompt('Copy this text',text);}
+}
+function removeSaved(key) {
+  saved=saved.filter(x=>x.key!==key);save(SAVED,saved);updateSavedCount();
+  if(mode==='saved'){
+    issues=issues.filter(x=>x.key!==key);
+    pages=pages.filter(x=>x.saved?.key!==key);
+    failures=failures.filter(x=>x.job.saved?.key!==key);
+  }
+  toast('Removed from saved issues.');render();
+}
+function toggleSave(x) {
+  if(saved.some(y=>y.key===x.key))return removeSaved(x.key);
+  if(saved.length>=60){toast('You have 60 saved issues. Remove one before saving more.');return;}
+  saved.unshift({key:x.key,title:x.title.slice(0,200),state:rules.assess(x).code});
+  save(SAVED,saved);updateSavedCount();toast('Saved in this browser.');render();
+}
+function options(extra={}) {
+  return {query:$('query').value,unassigned:$('unassigned').checked,starter:$('starter').checked,
+    hideBlocked:$('hideBlocked').checked,sort:$('sort').value,profile,exact,unknown:$('unknown').checked,...extra};
+}
+function explain(item,decision) {
+  const box=el('details'), summary=el('summary','','Why this score?');
+  const list=el('ul');
+  for(const {value,why} of item.points)list.append(el('li','',(value>0?'+':'')+value+' · '+why));
+  for(const reason of item.profileReasons)list.append(el('li','',reason));
+  box.append(summary,list);
+  for(const proof of item.proofs)box.append(el('blockquote','',nice(proof.kind)+' · '+proof.source+' — '+proof.text));
+  if(!item.sample) box.append(link('View source issue',rules.issueUrl(item)));
+  return box;
+}
+function stateFor(item) {
+  if(decisions.has(item.key))return decisions.get(item.key);
+  if(!initialStates.has(item.evidence))initialStates.set(item.evidence,rules.assess(item));
+  return initialStates.get(item.evidence);
+}
+function tagsFor(item,d) {
+  const tags=el('div','tags');
+  tags.append(el('span','tag '+d.tone,d.label),el('span','tag fit','Fit '+item.score),
+    el('span','tag level',item.level==='unknown'?'Difficulty unknown':nice(item.level)));
+  if(core.hasProfile(profile)&&item.exactMatch)tags.append(el('span','tag ok','Profile match'));
+  return tags;
+}
+function card(x,group=false) {
+  const d=stateFor(x),n=el('article','issue');
+  const offline=x.sample||x.replay;
+  const marked=saved.some(s=>s.key===x.key);
+  if(!offline) {
+    const mark=button('',()=>{
+      toggleSave(x);
+      const next=[...document.querySelectorAll('.bookmark')].find(b=>b.dataset.key===x.key);
+      if(next) next.focus({preventScroll:true});
+    },'bookmark');
+    mark.dataset.key=x.key;
+    mark.setAttribute('aria-label',(marked?'Unsave ':'Save ')+x.repo+' #'+x.number);
+    mark.setAttribute('aria-pressed',String(marked));
+    mark.title=marked?'Remove saved issue':'Save issue';
+    mark.append(window.scoutIcon(marked?'filled':'bookmark'));n.append(mark);
+    n.dataset.saved=String(marked);
+  }
+  const name=(!group&&mode==='saved'?x.repo+' ':'')+'#'+x.number;
+  const age=x.age===null?'':x.age===0?'Updated today':'Updated '+x.age+'d ago';
+  n.append(el('div','eyebrow',[name, !offline&&age, !x.assignees.length&&x.state!=='closed'&&'Unassigned'].filter(Boolean).join(' · ')),
+    el('h3','',x.title),tagsFor(x,d));
+  if(x.changed)n.append(el('p','error',x.changed));
+  if(d.code!=='preview' && d.code!=='practice'){
+    n.append(el('p','',d.reason));
+    if(!offline)n.append(link('Source issue',rules.issueUrl(x),'sub'));
+  }
+  const evidence=x.proofs.map(s=>nice(s.kind)+' in '+s.source.toLowerCase());
+  if(evidence.length)n.append(el('p','',unique(evidence).join(' · ')));
+  else if(core.hasProfile(profile)&&!x.exactMatch)n.append(el('p','','No exact profile match. See the scoring details.'));
+  if(x.labels.length) n.append(el('p','sub',x.labels.slice(0,6).join(' · ')+(x.labels.length>6?' …':'')));
+  n.append(explain(x,d));
+  const foot=el('div','row issuefoot');
+  foot.append(el('span','sub',offline?'Sample data':d.checked?'Checked '+time(d.checked):'Loaded '+time(x.fetched)+' · '+x.comments+' comments'),
+    button(x.replay?'View snapshot':offline?'Build checklist':d.checked?'Review check':'Check issue',()=>inspect(x)));
+  n.append(foot);return n;
+}
+function publishTools() {
+  const tools=$('tools');tools.replaceChildren();
+  if(mode==='demo'||mode==='replay'){
+    tools.append(button('30-second tour',tour),button(mode==='demo'?'Replay four issues':'Back to demo',()=>start(mode==='demo'?'replay':'demo')));
+    return;
+  }
+  if(mode==='compare'){
+    tools.append(button('Edit list',()=>{$('repos').value=targets.join('\n');openModal('compare','Compare repos');}),
+      button('Copy list link',()=>{
+        const url=new URL(location.href);
+        url.search='';url.hash='repos='+encodeURIComponent(targets.join(','));
+        copyText(url.href,'List link copied. Your profile stays private.');
+      }));
+  }
+  if(mode==='discover')tools.append(button('Edit search',()=>openModal('discover','Find a project')));
+  if(mode==='repo')tools.append(link('View repository',repoUrl(targets[0]),'soft'));
+  if(mode==='saved'&&!saved.length)return;
+  const refresh=button('Refresh',()=>start(mode,targets,language,null,true));refresh.disabled=busy;
+  tools.append(refresh);
+}
+function recovery(pool, count) {
+  const wrap=el('div','empty');
+  wrap.append(el('h2','',exact&&pool.length?'No matching issues':'No issues to show'));
+  let reason=pool.length&&exact?'None of the '+pool.length+' eligible issues match '+profileLabel()+'.':
+    'The current filters exclude all loaded issues.';
+  if(pool.length&&exact&&profile.experience!=='any'){
+    const counts={};
+    for(const i of pool)counts[i.level]=(counts[i.level]||0)+1;
+    reason+=' '+Object.entries(counts).map(([k,n])=>n+' '+k).join(' · ')+'.';
+  }
+  if(!issues.length) reason=failures.length?'Some public data could not be loaded. See the error above.':
+    (mode==='saved'?'Use the bookmark on a live issue to save it here.':'No open issues in the pages loaded. Try another repository or search.');
+  wrap.append(el('p','',reason));
+  const actions=el('div','actions');
+  if(exact && pool.length) {
+    const more=pool.filter(x=>x.level==='unknown' && x.categoryMatch).length;
+    if(more&&profile.experience!=='any'&&!$('unknown').checked)
+      actions.append(button('Include unknown difficulty ('+more+')',()=>{$('unknown').checked=true;render();},'primary'));
+    for(const key of ['experience','interest','skills']){
+      if(key==='skills'?!profile.skills.length:profile[key]==='any') continue;
+      const p={...profile,[key]:key==='skills'?[]:'any'};
+      const n=core.filterIssues(issues,options({profile:p})).length;
+      if(n)actions.append(button('Clear '+key+' ('+n+')',()=>{profile=p;setProfileFields();applyProfile();}));
+    }
+    actions.append(button('Rank all '+pool.length,()=>{exact=false;render();}));
+  } else if(issues.length){
+    actions.append(button('Clear filters',()=>{resetFilters();render();}));
+  }
+  actions.append(button('Find another project',()=>openModal('discover','Find a project')));
+  wrap.append(actions);return wrap;
+}
+function render(){
+  if(mode==='home')return;
+  const demo=mode==='demo'||mode==='replay';
+  const active=core.hasProfile(profile);
+  const all=core.filterIssues(issues,options({exact:false}));
+  visible=exact?all.filter(i=>i.exactMatch || ($('unknown').checked && i.level==='unknown' && i.categoryMatch)):all;
+  // Keep an explicit blocker below viable suggestions. It remains inspectable.
+  if($('sort').value==='fit')visible.sort((a,b)=>Number(stateFor(a).stop)-Number(stateFor(b).stop));
+  const left=issues.filter(x=>x.state==='open'&&!x.assignees.length).length;
+  const info=[issues.length+(mode==='saved'?' loaded':' open issues'),left+' unassigned',issues.filter(i=>i.starter||i.help).length+' starter / help'];
+  if(!demo && mode!=='saved')info.push(examined+' items examined');
+  if(mode==='saved')info.unshift(saved.length+' saved');
+  if(mode==='compare')info.unshift(targets.length+' repositories');
+  $('summary').textContent=info.join(' · ');
+  publishTools();
+  $('errors').replaceChildren();
+  for(const fail of failures){
+    const warn=el('div','warning', (fail.job.saved?.title || fail.job.repo || 'Search')+' · '+fail.reason+' ');
+    const retry=button('Retry',()=>{failures=failures.filter(f=>f!==fail);return loadBatch([fail.job]);},'link');
+    retry.disabled=busy;warn.append(retry);
+    if(fail.job.saved)warn.append(button('Remove saved issue',()=>removeSaved(fail.job.saved.key),'link'));
+    $('errors').append(warn);
+  }
+  $('strict').setAttribute('aria-pressed',String(exact));$('ranked').setAttribute('aria-pressed',String(!exact));
+  $('unknownRow').hidden=!exact||profile.experience==='any';
+  const matches=exact?visible.length:all.filter(i=>i.exactMatch).length;
+  $('strict').textContent='Matching only'+(active?' ('+matches+')':'');
+  $('results').textContent=busy?'Checking GitHub…':exact?visible.length+' of '+all.length+' eligible':visible.length+' of '+issues.length+' issues';
+  const hint=exact?'Matching '+profileLabel()+(profile.skills.length>1?' · any one listed skill':'')+
+      ($('unknown').checked?' · unknown difficulty included':''):active?'Ranking by '+profileLabel()+'. Choose Matching only to hide mismatches.':'';
+  message('filterHint',hint);
+  const root=$('issues');root.replaceChildren();
+  if(!visible.length){
+    if(busy)root.append(el('p','empty','Loading public issues…'));
+    else root.append(recovery(all));
+  }else if(mode==='compare'||mode==='discover'){
+    const groups=new Map();
+    for(const i of visible){if(!groups.has(i.repo)) groups.set(i.repo,[]);groups.get(i.repo).push(i);}
+    for(const [repo,items] of groups){
+      const section=el('section','project'),head=el('div','row');
+      head.append(el('h2','',repo),button('Explore repo',()=>start('repo',[repo]),'link'));
+      section.append(head);
+      const show=list=>list.forEach(i=>section.append(card(i,true)));
+      show(items.slice(0,3));
+      if(items.length>3){
+        const more=button('Show '+(items.length-3)+' more from this repo',()=>{more.remove();show(items.slice(3));},'link');
+        section.append(more);
+      }
+      root.append(section);
+    }
+    if(mode==='compare'){
+      const missing=targets.filter(r=>!groups.has(r)&&!failures.some(f=>f.job.repo===r));
+      if(missing.length)root.append(el('p','sub','No visible issues in '+missing.join(', ')+'.'));
+    }
+  }else visible.forEach(i=>root.append(card(i)));
+  $('more').replaceChildren();
+  if(pages.length&&!busy){
+    $('more').append(button(mode==='saved'?'Load more saved issues ('+pages.length+' left)':'Load more issues',
+      ()=>loadBatch(pages.splice(0,mode==='saved'?savedPageSize:pages.length))));
+    $('more').append(el('span','sub','Filters apply to loaded pages only.'));
+  }
+}
+$('ranked').onclick=()=>{exact=false;$('unknown').checked=false;render();};
+$('strict').onclick=()=>{
+  if(!core.hasProfile(profile)){openModal('profile','Choose a profile to match');wantExact=true;$('submitForm').textContent='Show matches';message('formBlurb','Choose at least one preference. Matching only will keep issues that meet your choices.');return;}
+  exact=true;render();
+};
+for(const id of ['sort','unassigned','starter','hideBlocked','unknown'])$(id).onchange=render;
+$('query').oninput=render;
+
+
+function alternative(item) {
+  const next=visible.find(x=>x.key!==item.key && !stateFor(x).stop && x.state==='open');
+  return next ? button('Check another · '+(next.repo===item.repo?'':next.repo+' ')+'#'+next.number,()=>inspect(next)) :
+    button('Find another project',()=>openModal('discover','Find a project'));
+}
+async function inspect(item, force=false) {
+  inspection?.abort();
+  const task=inspection=new AbortController();
+  selected=item.key;
+  openModal('issue',item.repo+' #'+item.number);
+  if(item.replay){
+    showPlan(core.profileFit(item,profile),replayCheck(item));return;
+  }
+  if(item.sample){
+    showPlan(core.profileFit(item,profile),rules.assess(item));return;
+  }
+  if(!force && decisions.has(item.key) && Date.now()-decisions.get(item.key).checked<30000){
+    const current=issues.find(i=>i.key===item.key);
+    if(current){showPlan(core.profileFit(current,profile),decisions.get(item.key));return;}
+  }
+  const plan=$('plan');plan.append(el('p','tip','Checking the issue, discussion, pull requests and project guide…'));
+  try{
+    const {item:latest,decision}=await api.check(item.repo,item.number,task.signal,force);
+    if(task.signal.aborted||selected!==item.key||dialogMode!=='issue')return;
+    const previous=issues.find(x=>x.key===latest.key);
+    if(previous && stateFor(previous).code!==decision.code && decision.stop)
+      latest.changed='New check: '+decision.label;
+    issues=issues.filter(i=>i.key!==latest.key);
+    if(latest.state==='open'||mode==='saved')issues.push(latest);
+    decisions.set(latest.key,decision);
+    render();
+    if(!visible.some(i=>i.key===latest.key)) message('notice','#'+latest.number+' · '+decision.label+'. This issue is outside your current filters or is closed.');
+    showPlan(core.profileFit(latest,profile),decision);
+  }catch(err){
+    if(task.signal.aborted||selected!==item.key||dialogMode!=='issue')return;
+    decisions.delete(item.key);render();
+    plan.replaceChildren(el('h3','','Check incomplete'),el('p','warning',err.message),
+      el('p','','Open the original issue to verify its current status. No availability decision was made.'));
+    const actions=el('div','actions');
+    actions.append(button('Retry',()=>inspect(item,true)),link('Verify on GitHub',rules.issueUrl(item),'soft'),alternative(item));
+    plan.append(actions);
+  }
+}
+function showPlan(x,d) {
+  const plan=$('plan'), demo=x.sample||x.replay;
+  plan.replaceChildren(el('h3','',x.title),tagsFor(x,d));
+  if(x.replay)plan.append(el('p','sub','Snapshot from 30 Dec 2026. Follow the source links for current status.'));
+  if(!demo)plan.append(el('p','sub','Checked '+new Date(d.checked).toLocaleString()+' · '+x.comments+' comments'));
+  const note=el('div','callout '+d.tone);note.append(el('strong','',d.reason),el('p','',d.next));
+  plan.append(note);
+  if(d.problems.length)plan.append(el('p','warning',d.problems.join(' ')));
+  const evidence=el('div','actions');
+  for(const l of d.links)evidence.append(link(l.name,l.url));
+  if(!demo&&!d.guide&&!d.rule)evidence.append(link('View repository',repoUrl(x.repo)));
+  plan.append(evidence,explain(x,d));
+  const actions=el('div','actions');
+  if(!demo) {
+    actions.append(button('Recheck now',()=>inspect(x,true),'primary'));
+    if(!saved.some(s=>s.key===x.key)){
+      const saveBtn=button('Save issue',()=>{
+        toggleSave(x);
+        if(saved.some(s=>s.key===x.key)){saveBtn.textContent='Saved';saveBtn.disabled=true;}
+      });
+      actions.append(saveBtn);
+    }
+    actions.append(alternative(x));
+  }
+  plan.append(actions);
+  const md=core.checklist(x,x.repo,d), details=el('details');
+  details.open=demo;
+  details.append(el('summary','',d.stop?'View check report':'Contribution checklist'),el('pre','',md));
+  plan.append(details);
+  const downloads=el('div','actions');
+  downloads.append(button(d.stop?'Download report':'Download checklist',()=>{
+    const url=URL.createObjectURL(new Blob([md],{type:'text/markdown;charset=utf-8'}));
+    const a=el('a');a.href=url;a.download=x.repo.replace('/','-')+'-'+x.number+'.md';
+    document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);
+  }));
+  downloads.append(button('Copy Markdown',()=>copyText(md,'Copied Markdown.')));
+  plan.append(downloads);
+}
+setProfileFields();updateSavedCount();
+if(location.hash.startsWith('#repos=')) {
+  try{
+    $('repos').value=core.repoList(decodeURIComponent(location.hash.slice(7))).join('\n');
+    openModal('compare','Review shared repositories');
+  }catch{
+    $('homeNote').hidden=true;message('status','This list link is invalid. Enter up to eight public repositories.',true);
+  }
+} else if(location.hash==='#tour')tour();
+else if(location.hash==='#demo'||location.hash==='#replay')start(location.hash.slice(1));
+})();
+</script>
+</body></html>
