@@ -4,7 +4,7 @@ A small, browser-based tool for open-source contributors who have to manually in
 
 ## Try it
 
-Open `index.html` in a modern browser. The fictional sample dataset works offline. To explore a public repository, enter a GitHub owner/repository or repository URL and choose **Explore repository**. OLake Go is prefilled as an example. No installation, login or token is required. The browser makes a read-only request directly to the public GitHub API; network access and API limits apply.
+Open `index.html` in a modern browser. The fictional sample dataset works offline. To explore a public repository, enter a GitHub owner/repository or GitHub repository link (including issue-list and individual issue URLs) and choose **Explore repository**. OLake Go is prefilled as an example. No installation, login or token is required. The browser makes a read-only request directly to the public GitHub API; network access and API limits apply.
 
 ## What it does
 
@@ -21,7 +21,11 @@ The SWoC onboarding brief explicitly suggests a tool that filters issues by labe
 
 ## Tests
 
-Run `node --test test.cjs ui-test.cjs` with Node.js. Ten tests passed during development: parsing, excluding PRs/closed issues, scoring, filtering, the blocked/triage improvement, checklist creation, UI event wiring, mocked API success and mocked rate limiting. The simulated browser DOM is not a visual/browser test. On 30 December 2026, the live GitHub API and actual desktop Chrome browser workflow were also verified. See the following live test record.
+Run `node --test test.cjs ui-test.cjs` with Node.js. Thirteen tests passed during development: parsing, excluding PRs/closed issues, scoring, filtering, the blocked/triage improvement, checklist creation, UI event wiring, mocked API success and mocked rate limiting. The simulated browser DOM is not a visual/browser test. On 30 December 2026, the live GitHub API and actual desktop Chrome browser workflow were also verified. See the following live test record.
+
+### URL parsing improvement — 30 December 2026
+
+A user pasted `https://github.com/quoppagames/escape.quoppa.xyz/issues`; the initial validator rejected the suffix. The parser now extracts the first two GitHub path segments and accepts repository subpages. Three regression tests cover issue-list/issue URLs, unsafe and incomplete URLs, and the actual UI submission path.
 
 ### Live browser verification — 30 December 2026
 
