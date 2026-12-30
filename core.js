@@ -3,9 +3,15 @@
 const DAY=86400000;
 function parseRepo(input){
  let s=String(input||'').trim();
- if(/^https?:\/\//i.test(s)){const u=new URL(s);if(u.hostname.toLowerCase()!=='github.com')throw Error('Enter a github.com repository URL.');s=u.pathname.replace(/^\/+|\/+$/g,'');}
- s=s.replace(/\.git$/i,'').replace(/\/$/,'');
- if(!/^[a-zA-Z0-9][a-zA-Z0-9-]*\/[a-zA-Z0-9_.-]+$/.test(s))throw Error('Use owner/repository or a GitHub repository URL.');
+ if(/^(?:www\.)?github\.com\//i.test(s))s='https://'+s;
+ if(/^https?:\/\//i.test(s)){
+  const u=new URL(s);
+  if(!['github.com','www.github.com'].includes(u.hostname.toLowerCase())||u.username||u.password||u.port)throw Error('Enter a github.com repository URL.');
+  const parts=u.pathname.replace(/^\/+|\/+$/g,'').split('/');
+  s=parts.slice(0,2).join('/');
+ }
+ s=s.replace(/\/+$/,'').replace(/\.git$/i,'');
+ if(!/^[a-zA-Z0-9][a-zA-Z0-9-]*\/[a-zA-Z0-9_.-]+$/.test(s)||['.','..'].includes(s.split('/')[1]))throw Error('Use owner/repository or a GitHub repository URL.');
  return s;
 }
 function normalize(raw,now=Date.now()){
