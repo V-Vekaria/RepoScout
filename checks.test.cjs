@@ -12,6 +12,63 @@ const comment=(login,body,extra={})=>({event:'commented',user:{login},body,html_
 const pr=(state='open',merged_at=null)=>({event:'cross-referenced',source:{issue:{
   state,html_url:'https://github.com/'+known+'/pull/30',pull_request:{merged_at}
 }}});
+const sources=require('./sources.js');
+const sha='1'.repeat(40),treeId='2'.repeat(40),docId='3'.repeat(40);
+const entry=(path,extra={})=>({path,type:'blob',sha:docId,mode:'100644',size:128,...extra});
+const sampleFiles=['web/app.js','lib/parser.py','lib/index.js','web/index.js','CONTRIBUTING.md'].map(p=>entry(p));
+function sourceFixture(options={}){
+  const calls=[];
+  const request=async(url,opts)=>{
+    calls.push(url);assert.equal(opts.credentials,'omit');
+    if(url.endsWith('/commits?per_page=1'))return reply([{sha,commit:{tree:{sha:treeId},committer:{date:'2026-12-03T12:00:00Z'}}}]);
+    if(url.endsWith('/git/trees/'+treeId+'?recursive=1'))return reply({sha:treeId,tree:sampleFiles,truncated:false,...options.tree});
+    if(url.endsWith('/git/blobs/'+docId))return options.doc||reply({sha:docId,encoding:'base64',content:Buffer.from('# Welcome\n## Local setup\n## Tests').toString('base64')});
+    throw Error('Unexpected API call');
+  };
+  return {calls,api:client(request)};
+}
+test('file guidance skips duplicate basenames, unknown paths and URLs',()=>{
+  const item=issue({title:'Review app.js',body:'index.js, parser.py and unknown.py. See https://other.test/lib/index.js'});
+  assert.deepEqual(sources.fileMatches(item,sampleFiles,false),['web/app.js','lib/parser.py']);
+  assert.deepEqual(sources.fileMatches({...item,body:'See web/index.js:30'},sampleFiles,true),['web/index.js']);
+});
+test('unsafe path segments and symlinks are excluded even if directly mentioned',()=>{
+  const files=[entry('../setup.sh'),entry('file.js',{mode:'120000'}),entry('a/b.js',{type:'tree'}),entry('a/a.md',{mode:'160000'})];
+  assert.deepEqual(sources.fileMatches(issue({body:'../setup.sh file.js a/b.js a/a.md'}),files,false),[]);
+});
+test('guide section links use actual line numbers without surfacing code or hidden headings',()=>{
+  const text=['<!--','## Installation','-->','~~~','## Testing','~~~','Development','===','## Running tests'].join('\n');
+  assert.deepEqual(sources.docSections(text).map(x=>[x.kind,x.line]),[['Setup',7],['Tests',9]]);
+});
+test('pinned file and setup links are exported, with cached metadata but per-issue matching',async()=>{
+  const {api,calls}=sourceFixture();
+  const a=await api.sources(issue({body:'Start in parser.py'}));
+  assert.equal(a.files[0].url,'https://github.com/'+known+'/blob/'+sha+'/lib/parser.py');
+  assert.equal(a.docs[0].sections[0].url,'https://github.com/'+known+'/blob/'+sha+'/CONTRIBUTING.md#L2');
+  assert.equal(a.date,'2026-12-03');
+  assert(sources.markdown(a).includes(a.docs[0].sections[1].url));
+  const b=await api.sources(issue({number:3,body:'app.js'}));
+  assert.equal(b.files[0].path,'web/app.js');
+  assert.equal(calls.length,3);
+  assert(!calls.some(url=>url.includes('app.js')||url.includes('parser.py')));
+});
+test('partial trees, missing documents and mismatched hashes are reported conservatively',async()=>{
+  const {api}=sourceFixture({tree:{truncated:true},doc:reply({},403)});
+  const result=await api.sources(issue({body:'app.js'}));
+  assert.equal(result.files.length,0);assert.equal(result.problems.length,2);
+  assert.equal(result.docs[0].sections.length,0);
+  const bad=sourceFixture({tree:{sha:'0'.repeat(40)}});
+  await assert.rejects(bad.api.sources(issue()),/verify/);
+  const blob=sourceFixture({doc:reply({sha:'wrong',encoding:'base64',content:'Tm8='})});
+  const other=await blob.api.sources(issue());
+  assert(other.problems.length);assert(!other.docs[0].sections.length);
+});
+test('source requests are restricted to verified repos, docs and commit IDs',async()=>{
+  const {api,calls}=sourceFixture();
+  await assert.rejects(api.sources({repo:'a/../b'}));assert.equal(calls.length,0);
+  const fake=client(()=>reply([{sha:'../../wrong',commit:{tree:{sha:treeId}}}]));
+  await assert.rejects(fake.sources(issue()),/revision/);
+});
 test('preserves issue IDs, rejects malformed numbers, PRs and ambiguous shorthand',()=>{
   for(const input of ['Me/Project#25','github.com/Me/Project/issues/25?tab=1#x'])
     assert.deepEqual(core.parseTarget(input),{repo:'Me/Project',number:25});

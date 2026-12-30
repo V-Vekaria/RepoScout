@@ -3,6 +3,7 @@
 'use strict';
 const core = typeof module==='undefined' ? root.RepoScout : require('./core.js');
 const rules = typeof module==='undefined' ? root.ScoutRules : require('./readiness.js');
+const sources = typeof module==='undefined' ? root.ScoutSources : require('./sources.js');
 const host = 'https://api.github.com';
 const pageSize = 100;
 function safeRepo(repo) {
@@ -99,7 +100,7 @@ function client(request = root.fetch.bind(root)) {
     info.checked=Date.now();
     return {item,decision:rules.assess(item,info)};
   }
-  return {one,list,check,discover};
+  return {one,list,check,discover,sources:sources.sourceClient(get)};
 }
 const api={client};
 if(typeof module!=='undefined') module.exports=api; else root.ScoutGitHub=api;

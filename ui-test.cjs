@@ -34,7 +34,7 @@ function setup(request=async()=>{throw Error('unexpected network request');},sto
   }
   e.sort.value='fit';
   const document={body:new Element('body'),getElementById:id=>e[id],querySelector:()=>new Element(),querySelectorAll:selector=>selector==='[data-issue-key]'?e.issues.flat.filter(n=>n.dataset.issueKey):[],createElement:tag=>new Element(tag)};
-  const ctx={document,URL,Date,Blob,AbortController,AbortSignal,clearTimeout,
+  const ctx={document,URL,Date,Blob,AbortController,AbortSignal,clearTimeout,atob,TextDecoder,
     setTimeout:(f,n)=>setTimeout(f,n).unref(),scrollTo(){},history:{replaceState(){}},
     localStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)},
     location:{hash,href:'https://example.org/RepoScout/?other=x'+hash,pathname:'/RepoScout/',search:''},
@@ -51,6 +51,38 @@ const raw=(n=1,patch={})=>({number:n,title:'Fix bug '+n,labels:[],body:'Update t
 const reply=(data,status=200,link='')=>({ok:status===200,status,json:async()=>data,headers:{get:k=>k==='link'?link:''}});
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 
+test('source links are opt-in and reach the visible plan and copied checklist',async()=>{
+  const sha='a'.repeat(40),treeId='b'.repeat(40),fileId='c'.repeat(40);
+  const data=raw(1,{body:'Update the popup in app.js.'});
+  const e=setup(url=>{
+    if(url.includes('/timeline'))return reply([]);
+    if(url.includes('/community'))return reply({files:{contributing:{html_url:'https://github.com/a/b/blob/main/CONTRIBUTING.md'}}});
+    if(url.endsWith('/commits?per_page=1'))return reply([{sha,commit:{tree:{sha:treeId}}}]);
+    if(url.includes('/git/trees/'))return reply({sha:treeId,tree:['src/app.js','README.md'].map(path=>({type:'blob',mode:'100644',path,sha:fileId})),truncated:false});
+    if(url.includes('/git/blobs/'))return reply({sha:fileId,encoding:'base64',content:Buffer.from('## Quickstart').toString('base64')});
+    return reply(url.endsWith('/1')?data:[data]);
+  });
+  await e.submit('a/b#1');await tick();
+  assert(!e.requests.some(url=>url.includes('/commits')));
+  await e.plan.button(/Find files and setup/).click();
+  const pin='https://github.com/a/b/blob/'+sha+'/';
+  assert(e.plan.flat.some(n=>n.href===pin+'src/app.js'));assert.match(e.plan.text,/Quickstart/);
+  await e.plan.button(/Copy Markdown/).click();assert(e.copied.includes(pin+'README.md#L1'));
+});
+test('PR references permit source comparison without a claim or starting checklist',async()=>{
+  const source={issue:{pull_request:{},state:'open',html_url:'https://github.com/a/b/pull/5',title:'Example usage'}};
+  const e=setup(url=>url.includes('/timeline')?reply([{event:'cross-referenced',source}]):url.includes('/community')?reply({}):
+    url.endsWith('/1')?reply(raw()):reply([raw()]));
+  await e.submit('a/b#1');await tick();assert.match(e.plan.text,/Find files and setup/);
+  assert.match(e.plan.text,/Download report/);assert.doesNotMatch(e.plan.text,/After approval|Suggested comment/);
+});
+test('closed and demo issues do not offer source requests',async()=>{
+  const e=setup(url=>url.includes('/timeline')?reply([]):url.includes('/community')?reply({}):
+    url.endsWith('/1')?reply(raw(1,{state:'closed'})):reply([]));
+  await e.submit('a/b#1');await tick();assert.doesNotMatch(e.plan.text,/Find files and setup/);
+  e.close.click();e.demo.click();await e.issues.button(/Build checklist/).click();
+  assert.doesNotMatch(e.plan.text,/Find files and setup/);
+});
 test('clean landing, no preload, invalid input stays local',async()=>{
   const e=setup();assert.equal(e.repo.value,'');assert(e.workspace.hidden);assert(!e.welcome.hidden);
   await e.submit('https://github.com.example.com/a/b');assert(!e.status.hidden);assert.equal(e.requests.length,0);

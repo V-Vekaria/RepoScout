@@ -614,6 +614,51 @@ async function inspect(item, force=false) {
     plan.append(actions);
   }
 }
+function sourcePanel(x,addSources,overlap){
+  const panel=el('section','repoSources'), body=el('div');
+  const signal=inspection.signal;
+  const load=button('Find files and setup',async()=>{
+    load.disabled=true;load.textContent='Checking files…';
+    try{
+      const info=await api.sources(x,signal);
+      if(signal.aborted||dialogMode!=='issue'||selected!==x.key)return;
+      const summary=el('div','row');
+      summary.append(el('h3','','Repository sources'),link('Commit '+info.sha.slice(0,7),info.url));
+      body.replaceChildren(summary);
+      if(info.date)body.append(el('p','sub','Default branch commit · '+info.date+' UTC'));
+      if(info.files.length){
+        body.append(el('strong','','Files mentioned in this issue'));
+        const files=el('ul');
+        for(const f of info.files){const li=el('li');li.append(link(f.path,f.url));files.append(li);}
+        body.append(files,el('p','sub','These files exist at this revision. Read them to confirm which ones need changes.'));
+      }else body.append(el('p','sub','No unambiguous file mentioned in the issue could be verified.'));
+      if(info.docs.length){
+        body.append(el('strong','','Setup and testing'));
+        const list=el('ul');
+        for(const doc of info.docs){
+          const li=el('li');li.append(link(doc.path,doc.url));
+          for(const entry of doc.sections)li.append(link(entry.kind+' · '+entry.name,entry.url));
+          list.append(li);
+        }
+        body.append(list);
+        if(!info.docs.some(doc=>doc.sections.length))body.append(el('p','sub','Read the linked guides directly. No setup or test headings were detected.'));
+      }else body.append(el('p','sub','No supported README or contribution guide was found in the checked files.'));
+      for(const problem of info.problems)body.append(el('p','warning',problem));
+      addSources(info);body.append(el('p','sub','These links are included in your Markdown '+(overlap?'report.':'checklist.')));
+      load.hidden=!info.problems.length;load.disabled=false;load.textContent='Retry sources';
+      body.focus();
+    }catch(err){
+      if(signal.aborted||dialogMode!=='issue'||selected!==x.key)return;
+      load.disabled=false;load.textContent='Retry sources';
+      body.replaceChildren(el('p','warning',err.message),link('Browse repository on GitHub',repoUrl(x.repo)));
+    }
+  });
+  body.tabIndex=-1;
+  body.setAttribute('aria-live','polite');
+  body.append(el('p','sub',overlap?'Compare verified filenames with the PR before deciding what is left. This lookup uses up to four public GitHub requests.':'Look up filenames from this issue and jump to setup or testing instructions. Uses up to four public GitHub requests.'));
+  panel.append(body,load);
+  return panel;
+}
 function showPlan(x,d) {
   const plan=$('plan'), demo=x.sample||x.replay;
   plan.replaceChildren(el('h3','',x.title),tagsFor(x,d));
@@ -639,9 +684,15 @@ function showPlan(x,d) {
     actions.append(alternative(x));
   }
   plan.append(actions);
-  const md=core.checklist(x,x.repo,d), details=el('details');
+  const checklist=core.checklist(x,x.repo,d),details=el('details');
+  let md=checklist;
+  const preview=el('pre','',md);
+  if(!demo&&(!d.stop||d.code==='overlap'))plan.append(sourcePanel(x,info=>{
+    md=checklist+'\n'+window.ScoutSources.markdown(info);
+    preview.textContent=md;
+  },d.code==='overlap'));
   details.open=demo;
-  details.append(el('summary','',d.stop?'View check report':'Contribution checklist'),el('pre','',md));
+  details.append(el('summary','',d.stop?'View check report':'Contribution checklist'),preview);
   plan.append(details);
   const downloads=el('div','actions');
   downloads.append(button(d.stop?'Download report':'Download checklist',()=>{
