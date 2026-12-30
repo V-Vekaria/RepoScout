@@ -4,7 +4,13 @@ A small, browser-based tool for open-source contributors who have to manually in
 
 ## Try it
 
-Open `index.html` in a modern browser. The fictional sample dataset works offline. To explore a public repository, enter a GitHub owner/repository or GitHub repository link (including issue-list and individual issue URLs) and choose **Explore repository**. OLake Go is prefilled as an example. No installation, login or token is required. The browser makes a read-only request directly to the public GitHub API; network access and API limits apply.
+Open [RepoScout](https://v-vekaria.github.io/RepoScout/) or `index.html` in a modern browser. The welcome screen starts empty, without a preselected repository or any API requests. Choose one of three paths:
+
+- **Explore repository:** enter a GitHub owner/repository or link (including issue-list and individual issue URLs).
+- **Find a project:** discover recently updated public, non-archived, non-fork repositories tagged with the good-first-issue topic. These suggestions are not a guarantee that beginner tasks are available.
+- **Try demo:** explore a clearly labelled fictional dataset, even offline.
+
+Use **Start over** to return to the welcome screen. Optional profile preferences are retained in the browser. No installation, login or token is required. Live browsing makes read-only requests directly to the public GitHub API; network access and API limits apply.
 
 ## What it does
 
@@ -28,7 +34,13 @@ The SWoC onboarding brief explicitly suggests a tool that filters issues by labe
 
 ## Tests
 
-Run `node --test test.cjs ui-test.cjs` with Node.js. Twenty-one tests passed during development: parsing, excluding PRs/closed issues, scoring, filtering, the blocked/triage improvement, checklist creation, UI event wiring, mocked API success and mocked rate limiting, distinct profile rankings, score explanations, unknown difficulty, skill boundaries, score caps, local preference persistence and reset. The simulated browser DOM is not a visual/browser test. On 30 December 2026, the live GitHub API and actual desktop Chrome browser workflow were also verified. See the following live test record.
+Run `node --test test.cjs ui-test.cjs` with Node.js. Twenty-four tests passed during development, including three additional onboarding tests (empty initial state, project discovery and rate-limit handling), alongside: parsing, excluding PRs/closed issues, scoring, filtering, the blocked/triage improvement, checklist creation, UI event wiring, mocked API success and mocked rate limiting, distinct profile rankings, score explanations, unknown difficulty, skill boundaries, score caps, local preference persistence and reset. The simulated browser DOM is not a visual/browser test. On 30 December 2026, the live GitHub API and actual desktop Chrome browser workflow were also verified. See the following live test record.
+
+### Welcome flow verification — 30 December 2026
+
+- Opening the local preview showed an empty repository field with no issue dashboard.
+- Find a project returned six live repositories; selecting blorpleapp/blorple loaded 20 open issues.
+- Try demo displayed six fictional issues; Start over restored the welcome screen.
 
 ### URL parsing improvement — 30 December 2026
 
