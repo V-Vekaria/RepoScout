@@ -69,6 +69,13 @@ test('source links are opt-in and reach the visible plan and copied checklist',a
   assert(e.plan.flat.some(n=>n.href===pin+'src/app.js'));assert.match(e.plan.text,/Quickstart/);
   await e.plan.button(/Copy Markdown/).click();assert(e.copied.includes(pin+'README.md#L1'));
 });
+test('PR references permit source comparison without a claim or starting checklist',async()=>{
+  const source={issue:{pull_request:{},state:'open',html_url:'https://github.com/a/b/pull/5',title:'Example usage'}};
+  const e=setup(url=>url.includes('/timeline')?reply([{event:'cross-referenced',source}]):url.includes('/community')?reply({}):
+    url.endsWith('/1')?reply(raw()):reply([raw()]));
+  await e.submit('a/b#1');await tick();assert.match(e.plan.text,/Find files and setup/);
+  assert.match(e.plan.text,/Download report/);assert.doesNotMatch(e.plan.text,/After approval|Suggested comment/);
+});
 test('closed and demo issues do not offer source requests',async()=>{
   const e=setup(url=>url.includes('/timeline')?reply([]):url.includes('/community')?reply({}):
     url.endsWith('/1')?reply(raw(1,{state:'closed'})):reply([]));

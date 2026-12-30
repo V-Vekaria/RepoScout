@@ -1816,7 +1816,7 @@ async function inspect(item, force=false) {
     plan.append(actions);
   }
 }
-function sourcePanel(x,addSources){
+function sourcePanel(x,addSources,overlap){
   const panel=el('section','repoSources'), body=el('div');
   const signal=inspection.signal;
   const load=button('Find files and setup',async()=>{
@@ -1846,7 +1846,7 @@ function sourcePanel(x,addSources){
         if(!info.docs.some(doc=>doc.sections.length))body.append(el('p','sub','Read the linked guides directly. No setup or test headings were detected.'));
       }else body.append(el('p','sub','No supported README or contribution guide was found in the checked files.'));
       for(const problem of info.problems)body.append(el('p','warning',problem));
-      addSources(info);body.append(el('p','sub','These source links are included in your Markdown checklist.'));
+      addSources(info);body.append(el('p','sub','These links are included in your Markdown '+(overlap?'report.':'checklist.')));
       load.hidden=!info.problems.length;load.disabled=false;load.textContent='Retry sources';
       body.focus();
     }catch(err){
@@ -1857,7 +1857,7 @@ function sourcePanel(x,addSources){
   });
   body.tabIndex=-1;
   body.setAttribute('aria-live','polite');
-  body.append(el('p','sub','Look up filenames from this issue and jump to setup or testing instructions. Uses up to four public GitHub requests.'));
+  body.append(el('p','sub',overlap?'Compare verified filenames with the PR before deciding what is left. This lookup uses up to four public GitHub requests.':'Look up filenames from this issue and jump to setup or testing instructions. Uses up to four public GitHub requests.'));
   panel.append(body,load);
   return panel;
 }
@@ -1889,10 +1889,10 @@ function showPlan(x,d) {
   const checklist=core.checklist(x,x.repo,d),details=el('details');
   let md=checklist;
   const preview=el('pre','',md);
-  if(!demo&&!d.stop)plan.append(sourcePanel(x,info=>{
+  if(!demo&&(!d.stop||d.code==='overlap'))plan.append(sourcePanel(x,info=>{
     md=checklist+'\n'+window.ScoutSources.markdown(info);
     preview.textContent=md;
-  }));
+  },d.code==='overlap'));
   details.open=demo;
   details.append(el('summary','',d.stop?'View check report':'Contribution checklist'),preview);
   plan.append(details);

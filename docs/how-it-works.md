@@ -37,11 +37,11 @@ flowchart TD
 
 ## Find files and setup
 
-After a live issue check without a stop condition, **Find files and setup** reads the latest public [default branch commit](https://docs.github.com/en/rest/commits/commits#list-commits), the [Git tree](https://docs.github.com/en/rest/git/trees#get-a-tree) at that revision, and up to two documentation [blobs](https://docs.github.com/en/rest/git/blobs#get-a-blob). It does not run code or install the project.
+On live checklists and PR overlap reports, **Find files and setup** reads the latest public [default branch commit](https://docs.github.com/en/rest/commits/commits#list-commits), the [Git tree](https://docs.github.com/en/rest/git/trees#get-a-tree) at that revision, and up to two documentation [blobs](https://docs.github.com/en/rest/git/blobs#get-a-blob). It does not run code or install the project.
 
 The panel links exact file paths and unique filenames explicitly mentioned in the issue. It skips ambiguous names, symbolic links, URLs, unusual paths and unsupported file types. When GitHub truncates the tree, only exact paths with a directory can be verified. An issue mention may describe an example or old code. Inspect the file before editing.
 
-RepoScout looks for Markdown, plain text and reStructuredText variants of the README and contribution guide at the root, in docs or in .github. It scans up to 256 KiB per file for common English setup and test headings. Sources refer to a commit and line where possible. Reviewing sources also includes the links in the Markdown checklist. The date is the latest default branch commit date, not a measure of maintainer responsiveness.
+RepoScout looks for Markdown, plain text and reStructuredText variants of the README and contribution guide at the root, in docs or in .github. It scans up to 256 KiB per file for common English setup and test headings. Sources refer to a commit and line where possible. Reviewing sources adds the links to the Markdown export. An overlap report stays a report so that inspecting files never implies permission to begin. The date is the latest default branch commit date, not a measure of maintainer responsiveness.
 
 This optional action uses up to four public API requests. Complete results with at most 20,000 tree entries can be reused for five minutes, for up to three repositories in this tab. Issue text and profile preferences are never sent by the source lookup.
 
