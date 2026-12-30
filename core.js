@@ -49,7 +49,7 @@ function normalize(raw, now = Date.now(), repo = '', includeClosed = false) {
     const starter = label(/\b(good first issue|beginner|first timers?|easy|newcomer)\b/);
     const help = label(/\b(help wanted|up for grabs|contributions? welcome|ready for contribution)\b/);
     const progress = /^\s*\[wip\]/i.test(x.title || '') || label(/\b(in progress|in review|wip|claimed|work in progress|pr pending)\b/);
-    const blocked = !!x.locked || progress || label(/\b(blocked|duplicate|wontfix|won.t fix|needs? triage|awaiting triage|invalid|on hold|needs? decision|not planned)\b/);
+    const blocked = !!x.locked || progress || label(/\b(blocked|duplicate|wontfix|won.t fix|needs? triage|awaiting triage|pending triage|invalid|on hold|needs? decision|not planned)\b/);
     const docs = label(/\bdocs?\b|\bdocumentation\b/);
     const body = String(x.body || ''), title = String(x.title || 'Untitled');
     const reasons = [], points = [];
@@ -64,7 +64,9 @@ function normalize(raw, now = Date.now(), repo = '', includeClosed = false) {
     if (blocked) add(-6, 'Blocked, in progress or awaiting triage');
     const score = points.reduce((s,p) => s+p.value,0);
     const item = { repo, number:x.number, key:repo.toLowerCase() + '#' + x.number, state:x.state,
-      title, labels, assignees, updated, fetched:now, age, starter, help, progress, blocked, docs, score,
+      title, labels, assignees, updated,
+      hasMilestone:x.milestone===null ? false : Number.isSafeInteger(x.milestone?.number)&&x.milestone.number>0 ? true : null,
+      fetched:now, age, starter, help, progress, blocked, docs, score,
       reasons, points, body, comments:Number(x.comments)||0, locked:!!x.locked, author:x.user?.login || '' };
     item.evidence = evidence(item);
     item.level = issueLevel(item);
@@ -220,10 +222,12 @@ function checklist(issue, repo, decision) {
   if (issue.profileReasons?.length) lines.push('## Profile match',...issue.profileReasons.map(x=>'- '+quote(x)),'');
   for (const hit of issue.proofs || []) lines.push('> '+quote(hit.source)+' — '+quote(hit.text),'');
   if (decision?.stop) return lines.concat('Pause here. Review the evidence or choose another issue.').join('\n');
+  const step=decision?.rule?.workflow ? decision.next :
+    'Confirm with maintainers that the issue is available and clarify the scope.';
+  const ready=decision?.code==='direct'||decision?.code==='comment';
   lines.push('## Before starting','- [ ] Read the README and contribution guide.',
-    '- [ ] Confirm with maintainers that the issue is available and clarify the scope.',
-    '- [ ] Check the latest discussion and related pull requests.', '',
-    '## After approval', '- [ ] Reproduce the problem or document the requested change.');
+    '- [ ] Check the latest discussion and related pull requests.', '- [ ] '+step, '',
+    ready?'## Implementation':'## After approval', '- [ ] Reproduce the problem or document the requested change.');
   if (issue.docs) lines.push('- [ ] Check commands, links and examples in the documentation.');
   if (issue.proofs?.some(p=>p.kind==='frontend')) lines.push('- [ ] Check keyboard navigation and mobile layout. Capture the result.');
   lines.push('- [ ] Make a focused change on a branch.','- [ ] Run the relevant tests and record the results.',

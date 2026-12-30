@@ -89,9 +89,14 @@ test('PR references distinguish open or merged work from closed, unmerged work',
     assert.equal(d.code,'overlap');assert(d.links.some(l=>l.name==='Related PR #30'));
   }
   assert.equal(rules.assess(issue(),{...full,events:[pr('closed')]}).code,'request');
+  const example=pr();example.source.issue.title='Document an example, unrelated to implementation';
+  const decision=rules.assess(issue(),{...full,events:[example]});
+  assert(decision.links.some(l=>l.name.startsWith('Related PR #30 · Document an example')));
+  assert.match(decision.reason,/mention alone does not confirm/);
 });
-test('reviewed projects require exact labels, guide revision and evidence before a request',()=>{
+test('label-based projects require exact labels, guide revision and evidence before a request',()=>{
   for(const [repo,rule] of Object.entries(rules.RULES)){
+    if(!rule.label)continue;
     const info={guide:{sha:rule.sha,url:guide.url}};
     assert.equal(rules.assess(issue({labels:[]},repo),info).code,'approval');
     assert.equal(rules.assess(issue({labels:[rule.label]},repo),info).code,'request');
@@ -156,4 +161,111 @@ test('rate limits, missing resources, wrong issue IDs, PRs and network failures 
     await assert.rejects(client(async()=>response).one(known,25),re);
   }
   await assert.rejects(client(async()=>{throw Error('offline');}).list(known),/connection/);
+});
+
+const claimReport=(events,changes={})=>rules.assess(issue(changes),{...full,events});
+test('all six reported claim phrasings stop a conflicting request and link the evidence',()=>{
+  for(const body of ['/assign','/claim','I am working on this','I have a patch ready and will open a PR tonight.',
+    'I can take this one.','I’m already fixing this.']){
+    const msg=comment('dev',body), result=claimReport([msg]);
+    assert.equal(result.code,'claim',body);
+    assert.equal(result.stop,true);assert.equal(result.draft,'');
+    assert(result.links.some(l=>l.url===msg.html_url));
+    assert.doesNotMatch(core.checklist(issue(),known,result),/Suggested comment|After approval/);
+  }
+});
+test('requests, in-progress work and proposed patches are all possible claims',()=>{
+  for(const body of ['Hey team!\n/claim','Could you assign this issue to me?',
+    "I'm working on the popup accessibility issue","I'm currently working on implementing this fix.",'I will work on the dropdown bug',
+    "I'd like to take this issue.",'I am currently implementing this fix.','I have a PR ready for review.',
+    'I will open a pull request tomorrow.','I’ve started working on this issue.', 'Can I take this?',
+    'I am interested in working on this issue.', 'I’m working on it now.']){
+    assert.equal(claimReport([comment('dev',body)]).code,'claim',body);
+  }
+});
+test('boilerplate, sample commands, quotes, unrelated work and negation are not claims',()=>{
+  for(const body of ['> I am working on this','    /assign','  > /claim','~~~\n/assign\n~~~',
+    '```md\nI am working on this\n```','<!-- /claim -->','Use `/claim` to start.',
+    '`/assign` is a command.', '/claim-example','/assign @someone','/assignable',
+    'Do not assign this to me.',"Please don’t assign me.","I don't have a patch ready.",
+    'I’m not working on this.', 'I will take a look at the logs.', 'I can take a screenshot.',
+    'I am working on another issue.', 'I can take this to the design team.', 'I can take this issue to our next meeting.',
+    'I have a patch ready for another project.', 'I will work on something else.',
+    'If I have a patch ready, should I share it?', 'Can I take a screenshot?']){
+    assert.equal(claimReport([comment('dev',body)]).code,'request',body);
+  }
+});
+test('a withdrawal only removes that author, including when a new request follows',()=>{
+  for(const body of ['/unclaim','@zulipbot abandon','I’m no longer working on this.','Please unassign me.',
+    'I am unable to work on this issue.','I’m stepping away from this issue.',"I won't be able to work on this anymore."]){
+    const events=[comment('Dev','/claim'),comment('other','/assign'),comment('dev',body)];
+    assert.deepEqual(rules.history(events).claims.map(x=>x.user.login),['other'],body);
+    events.push(comment('Dev','/claim'));
+    assert.deepEqual(rules.history(events).claims.map(x=>x.user.login),['other','Dev']);
+  }
+});
+test('bot chatter, quoted withdrawals and unrelated third-party commands cannot clear a request',()=>{
+  const events=[comment('dev','/assign'),comment('dev','> /unassign'),comment('other','/unassign @dev'),
+    comment('dev','I am stepping down as a reviewer.'),comment('helper[bot]','/claim'),
+    comment('helper[bot]','Please unassign @dev only on request.')];
+  assert.deepEqual(rules.history(events).claims.map(x=>x.user.login),['dev']);
+  events.push({event:'unassigned',assignee:{login:'Dev'}});
+  assert.equal(claimReport(events).code,'request');
+});
+test('a claim never overrides an assignment, project restriction, missing approval or PR',()=>{
+  const events=[comment('dev','/claim')];
+  assert.equal(claimReport(events,{assignees:[{login:'owner'}]}).code,'assigned');
+  assert.equal(claimReport(events,{body:'Please do not ask to be assigned.'}).code,'restricted');
+  assert.equal(claimReport(events,{labels:[]}).code,'approval');
+  assert.equal(claimReport([...events,pr()]).code,'overlap');
+});
+
+function projectCheck(repo,changes={},extra={}){
+  const item=issue(changes,repo);
+  const data={...full,guide:{sha:rules.RULES[repo.toLowerCase()].sha,url:'https://github.com/'+repo+'/blob/main/CONTRIBUTING.md'},...extra};
+  const d=rules.assess(item,data);
+  return {item,d,md:core.checklist(item,repo,d)};
+}
+test('all reviewed projects stop for unknown guide revisions and incomplete timelines',()=>{
+  for(const repo of Object.keys(rules.RULES)){
+    const {label}=rules.RULES[repo],changes={labels:label?[label]:[],milestone:{number:4}};
+    for(const extra of [{guide:null},{guide:{sha:'unreviewed'}},{problems:['Truncated timeline']}]) {
+      const {d,md}=projectCheck(repo,changes,extra);
+      assert.equal(d.code,'partial',repo);assert(d.stop&&!d.draft);
+      assert.doesNotMatch(md,/After approval|Suggested comment|## Implementation/);
+    }
+    assert.equal(projectCheck(repo,changes,{events:[comment('dev','/claim')]}).d.code,'claim');
+    assert.equal(projectCheck(repo,changes,{events:[pr()]}).d.code,'overlap');
+  }
+});
+test('TypeScript checks the milestone and never drafts assignment requests',()=>{
+  const repo='microsoft/TypeScript';
+  for(const milestone of [{},undefined,{number:0},'future']){
+    assert.equal(projectCheck(repo,{milestone}).d.code,'partial');
+  }
+  const absent=projectCheck(repo,{milestone:null});
+  assert.equal(absent.d.code,'milestone');assert(absent.d.stop);
+  const eligible=projectCheck(repo,{milestone:{number:8}});
+  assert.equal(eligible.d.code,'direct');assert.equal(eligible.d.draft,'');
+  assert.match(eligible.md,/Do not request assignment/);
+  for(const {md} of [eligible,absent])assert.doesNotMatch(md,/Confirm with maintainers|Suggested comment|After approval/);
+});
+test('CircuitVerse applies triage and directory restrictions before a comment',()=>{
+  const repo='CircuitVerse/CircuitVerse';
+  const wait=projectCheck(repo,{labels:['pending triage']});
+  assert.equal(wait.d.code,'blocked');assert.equal(core.filterIssues([wait.item]).length,0);
+  for(const label of ['simulator','scope: simulator']){
+    const {d}=projectCheck(repo,{labels:[label]});
+    assert.equal(d.code,'moved');assert(d.stop);assert.match(d.next,/cv-frontend-vue/);
+  }
+  const {d,md}=projectCheck(repo,{labels:['platform']});
+  assert.equal(d.code,'comment');assert.match(md,/Leave a comment/);assert.doesNotMatch(md,/Confirm with maintainers|After approval/);
+  assert(rules.assess(wait.item).links.some(l=>l.url.includes('/blob/master/')));
+});
+test('Layer5 and RepoScout direct contributors to the required human decision',()=>{
+  const layer=projectCheck('layer5io/layer5');
+  assert.equal(layer.d.code,'request');assert.match(layer.md,/wait until the issue is assigned/);
+  const scout=projectCheck('V-Vekaria/RepoScout');
+  assert.equal(scout.d.code,'proposal');assert.match(scout.md,/wait for maintainer confirmation/);
+  assert.equal(projectCheck('V-Vekaria/RepoScout',{assignee:{login:'dev'}}).d.code,'assigned');
 });

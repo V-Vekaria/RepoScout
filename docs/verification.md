@@ -58,7 +58,20 @@ Run `python3 build.py` and `node --test test.cjs checks.test.cjs ui-test.cjs`. T
 
 The initial [public build](https://github.com/V-Vekaria/RepoScout/actions/runs/52842474833) was tested in Chrome. Entering `V-Vekaria/RepoScout` displayed three open tasks. Beginner + Frontend narrowed the list to [#3](https://github.com/V-Vekaria/RepoScout/issues/3). Check issue linked the current project guide and the Markdown download completed. The [two-project link](https://v-vekaria.github.io/RepoScout/#repos=v-vekaria%2Freposcout%2Cvib3withsimran%2Fai-context-companion) asked for review before loading. Public issue counts can change.
 
-Testing also caught truncated mobile prompts, an incorrect match count after including unknown difficulty, and lost keyboard focus after a live check replaced a card. The corrections shorten mobile prompts, count the visible matches and restore focus by repository and issue number. The suite now includes 51 tests. Repeat the browser checks at desktop, 390 px and 320 px widths before changing the layout or request flow.
+Testing also caught truncated mobile prompts, an incorrect match count after including unknown difficulty, and lost keyboard focus after a live check replaced a card. The corrections shorten mobile prompts, count the visible matches and restore focus by repository and issue number. That release included 51 tests. Repeat the browser checks at desktop, 390 px and 320 px widths before changing the layout or request flow.
+
+## Claim and policy follow-up
+
+The suite now includes 63 tests. The [previous version](https://github.com/V-Vekaria/RepoScout/blob/514e93163ea2c1564129a061d47bdf8f63fc5225/readiness.js) flagged two of six hand-written self-claim comments. The updated parser flags all six. These are regression tests for phrases used in development, not an estimate of accuracy on unfamiliar issues. The suite also checks withdrawals, instructions in code examples, negation, unrelated work and project rules at different guide revisions.
+
+Four public examples checked in Chrome on 30 December 2026 illustrate the different outcomes. The reports depend on current issue data and may change.
+
+| Issue | Evidence and outcome |
+| --- | --- |
+| [Layer5 #4809](https://github.com/layer5io/layer5/issues/4809) | A [contributor comment](https://github.com/layer5io/layer5/issues/4809#issuecomment-8179705390) requested assignment. The report linked the possible claim. |
+| [TypeScript #66123](https://github.com/microsoft/TypeScript/issues/66123) | No milestone. The report explained the requirement and offered no assignment draft. |
+| [CircuitVerse #8654](https://github.com/CircuitVerse/CircuitVerse/issues/8654) | Pending triage. The report put work on hold. |
+| [RepoScout #3](https://github.com/V-Vekaria/RepoScout/issues/3) | The checklist directed the contributor to propose an approach and wait for maintainer confirmation. |
 
 ## What remains to validate
 

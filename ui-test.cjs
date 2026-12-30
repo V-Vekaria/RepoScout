@@ -180,3 +180,25 @@ test('closing a live check restores keyboard focus to the new button, including 
   const current=e.issues.flat.find(x=>x.dataset.issueKey==='a/b#1');
   assert.notEqual(first,current);assert.equal(current.textContent,'Review check');assert.equal(current.focused,true);
 });
+test('the packaged app suppresses a conflicting draft and links the right claim',async()=>{
+  const target='https://github.com/a/b/issues/1#issuecomment-22';
+  const e=setup(url=>url.includes('/timeline')?reply([{event:'commented',body:'/claim',user:{login:'dev'},html_url:target}]):
+    url.includes('/community')?reply({files:{contributing:{html_url:'https://github.com/a/b/blob/main/CONTRIBUTING.md'}}}):
+    url.endsWith('/1')?reply(raw(1,{comments:1})):reply([raw()]));
+  await e.submit('a/b#1');await tick();
+  assert.match(e.plan.text,/Possible claim/);assert(e.plan.flat.some(n=>n.href===target));
+  await e.plan.button(/Copy Markdown/).click();assert(e.copied.includes(target));
+  assert.match(e.copied,/Pause here/);assert.doesNotMatch(e.copied,/Suggested comment/);
+});
+test('the packaged TypeScript report only offers a plan after a milestone is verified',async()=>{
+  const rules=require('./readiness.js');
+  let item=raw(1,{milestone:null});
+  const e=setup(url=>url.includes('/timeline')?reply([]):url.includes('/contents/')?
+    reply({sha:rules.RULES['microsoft/typescript'].sha,html_url:'https://github.com/microsoft/TypeScript/blob/main/CONTRIBUTING.md'}):
+    url.endsWith('/1')?reply(item):reply([item]));
+  await e.submit('microsoft/TypeScript#1');await tick();assert.match(e.plan.text,/Needs a milestone/);
+  item=raw(1,{milestone:{number:4}});await e.plan.button(/Recheck now/).click();
+  assert.match(e.plan.text,/Review milestone/);
+  await e.plan.button(/Copy Markdown/).click();assert.match(e.copied,/Do not request assignment/);
+  assert.doesNotMatch(e.copied,/Suggested comment|Confirm with maintainers/);
+});
