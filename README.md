@@ -30,6 +30,7 @@ In the [four-issue replay](https://v-vekaria.github.io/RepoScout/#replay), selec
 - **Fit** is a points total. Open **Why this score?** for contributions from labels, activity, assignment, issue text and your profile. A score is neither a percentage nor a prediction of acceptance.
 - **Availability** is separate. An unassigned issue can be blocked, under discussion or partly addressed by an existing pull request. Choose **Check issue** to read the current evidence. Known blockers take precedence over a high score.
 - **Next step** may be to wait, compare a pull request, verify the guide or ask for assignment. The app prepares a report or checklist. It never posts a comment, requests an assignment or runs commands from an issue.
+- **Find files and setup** checks filenames mentioned in an issue and links to matching files, setup and test sections at a specific revision. It is optional and available on live checklists. The same links appear in your Markdown export.
 - **Saved** keeps up to 60 bookmarks on this device. Reopening the list reads issue state in groups of six. Recheck the discussion before acting. Resetting your profile and removing bookmarks are separate actions.
 
 [How scoring, project rules and privacy work](docs/how-it-works.md) · [What we verified](docs/verification.md)
