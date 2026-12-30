@@ -90,8 +90,9 @@ test('PR references distinguish open or merged work from closed, unmerged work',
   }
   assert.equal(rules.assess(issue(),{...full,events:[pr('closed')]}).code,'request');
 });
-test('reviewed projects require exact labels, guide revision and evidence before a request',()=>{
+test('label-based projects require exact labels, guide revision and evidence before a request',()=>{
   for(const [repo,rule] of Object.entries(rules.RULES)){
+    if(!rule.label)continue;
     const info={guide:{sha:rule.sha,url:guide.url}};
     assert.equal(rules.assess(issue({labels:[]},repo),info).code,'approval');
     assert.equal(rules.assess(issue({labels:[rule.label]},repo),info).code,'request');
@@ -213,4 +214,54 @@ test('a claim never overrides an assignment, project restriction, missing approv
   assert.equal(claimReport(events,{body:'Please do not ask to be assigned.'}).code,'restricted');
   assert.equal(claimReport(events,{labels:[]}).code,'approval');
   assert.equal(claimReport([...events,pr()]).code,'overlap');
+});
+
+function projectCheck(repo,changes={},extra={}){
+  const item=issue(changes,repo);
+  const data={...full,guide:{sha:rules.RULES[repo.toLowerCase()].sha,url:'https://github.com/'+repo+'/blob/main/CONTRIBUTING.md'},...extra};
+  const d=rules.assess(item,data);
+  return {item,d,md:core.checklist(item,repo,d)};
+}
+test('all reviewed projects stop for unknown guide revisions and incomplete timelines',()=>{
+  for(const repo of Object.keys(rules.RULES)){
+    const {label}=rules.RULES[repo],changes={labels:label?[label]:[],milestone:{number:4}};
+    for(const extra of [{guide:null},{guide:{sha:'unreviewed'}},{problems:['Truncated timeline']}]) {
+      const {d,md}=projectCheck(repo,changes,extra);
+      assert.equal(d.code,'partial',repo);assert(d.stop&&!d.draft);
+      assert.doesNotMatch(md,/After approval|Suggested comment|## Implementation/);
+    }
+    assert.equal(projectCheck(repo,changes,{events:[comment('dev','/claim')]}).d.code,'claim');
+    assert.equal(projectCheck(repo,changes,{events:[pr()]}).d.code,'overlap');
+  }
+});
+test('TypeScript checks the milestone and never drafts assignment requests',()=>{
+  const repo='microsoft/TypeScript';
+  for(const milestone of [{},undefined,{number:0},'future']){
+    assert.equal(projectCheck(repo,{milestone}).d.code,'partial');
+  }
+  const absent=projectCheck(repo,{milestone:null});
+  assert.equal(absent.d.code,'milestone');assert(absent.d.stop);
+  const eligible=projectCheck(repo,{milestone:{number:8}});
+  assert.equal(eligible.d.code,'direct');assert.equal(eligible.d.draft,'');
+  assert.match(eligible.md,/Do not request assignment/);
+  for(const {md} of [eligible,absent])assert.doesNotMatch(md,/Confirm with maintainers|Suggested comment|After approval/);
+});
+test('CircuitVerse applies triage and directory restrictions before a comment',()=>{
+  const repo='CircuitVerse/CircuitVerse';
+  const wait=projectCheck(repo,{labels:['pending triage']});
+  assert.equal(wait.d.code,'blocked');assert.equal(core.filterIssues([wait.item]).length,0);
+  for(const label of ['simulator','scope: simulator']){
+    const {d}=projectCheck(repo,{labels:[label]});
+    assert.equal(d.code,'moved');assert(d.stop);assert.match(d.next,/cv-frontend-vue/);
+  }
+  const {d,md}=projectCheck(repo,{labels:['platform']});
+  assert.equal(d.code,'comment');assert.match(md,/Leave a comment/);assert.doesNotMatch(md,/Confirm with maintainers|After approval/);
+  assert(rules.assess(wait.item).links.some(l=>l.url.includes('/blob/master/')));
+});
+test('Layer5 and RepoScout direct contributors to the required human decision',()=>{
+  const layer=projectCheck('layer5io/layer5');
+  assert.equal(layer.d.code,'request');assert.match(layer.md,/wait until the issue is assigned/);
+  const scout=projectCheck('V-Vekaria/RepoScout');
+  assert.equal(scout.d.code,'proposal');assert.match(scout.md,/wait for maintainer confirmation/);
+  assert.equal(projectCheck('V-Vekaria/RepoScout',{assignee:{login:'dev'}}).d.code,'assigned');
 });

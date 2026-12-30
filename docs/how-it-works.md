@@ -67,6 +67,10 @@ The code compares reviewed guide file revisions before using project-specific as
 - [AI Context Companion](https://github.com/vib3withsimran/AI-Context-Companion/blob/65108e903a534883e5363afadb76f1b81691f041/CONTRIBUTING.md#L19-L24) requires a ready label and has eligibility conditions.
 - [OpenTelemetry Explorer](https://github.com/open-telemetry/opentelemetry-ecosystem-explorer/blob/6f751aa438cf42f2991e8542ad8494dacfd9c39d/CONTRIBUTING.md#L39-L45) uses a contribution welcome label.
 - [Zulip](https://github.com/zulip/zulip/blob/58e0e8b51864649630a5bbc5d26137645b1ad67f/CONTRIBUTING.md#L400-L407) uses help wanted and a claim bot.
+- [CircuitVerse](https://github.com/CircuitVerse/CircuitVerse/blob/c7444b93971ccf2ceb2d2df20ede88afbf02b72e/CONTRIBUTING.md#L18-L46) rules out pending triage and simulator work. For an unclaimed platform task, comment before starting.
+- [Layer5](https://github.com/layer5io/layer5/blob/d81fc5793635bac17a8dda9d33c1dc6f216e106b/CONTRIBUTING.md#L46-L66) requires assignment before work begins.
+- [TypeScript](https://github.com/microsoft/TypeScript/blob/89f33179f4362995cc4a9d523e49493f52127b31/CONTRIBUTING.md#L11-L25) requires a milestone for a human PR and asks contributors to skip assignment requests. Autonomous agents have separate rules.
+- [RepoScout](https://github.com/V-Vekaria/RepoScout/blob/514e93163ea2c1564129a061d47bdf8f63fc5225/CONTRIBUTING.md#L3) asks for a proposal and maintainer confirmation.
 
 A **possible claim** is a reason to check the discussion. It is not an assignment. RepoScout looks for self-assignment commands on their own line, explicit requests and statements about work or a prepared patch. It ignores common code examples and quotes. A withdrawal, unassignment event or named expiration clears only the relevant person's earlier request. Check the source comment before deciding whether to move on. The parser can miss expressions in other languages or mistake discussion for intent.
 

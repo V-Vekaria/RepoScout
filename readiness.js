@@ -2,6 +2,22 @@
 (function(root) {
 'use strict';
 const RULES = {
+  'circuitverse/circuitverse': {
+    sha:'078133871fa0b3aa49850b1f60897cc34cd2efb2', branch:'master', workflow:'comment',
+    instruction:'Check the task is for the platform, clear of pending triage and unclaimed. Leave a comment stating your intent before starting. The guide does not require waiting for assignment.'
+  },
+  'layer5io/layer5': {
+    sha:'ecfb3a8d8af31b4370f5586a5f1a4b057ce8a4f4', branch:'master', workflow:'assignment',
+    instruction:'Read the guide and run the project locally. Describe your approach, request assignment and wait until the issue is assigned to you.'
+  },
+  'microsoft/typescript': {
+    sha:'619ab295a02ee8fc36be0e611ed65c7ad8ac462d', workflow:'milestone',
+    instruction:'For a human contribution, verify the milestone, check existing PRs and link the issue in your PR. Do not request assignment or permission. Read the separate rules for coding agents.'
+  },
+  'v-vekaria/reposcout': {
+    sha:'00fb380b9499118a8830dce4f2d88af491feb84c', workflow:'proposal',
+    instruction:'Check for existing work, outline your change and wait for maintainer confirmation before starting.'
+  },
   'vib3withsimran/ai-context-companion': {
     sha:'fd30b8d8165952ca27e3e774e4a1438b93b9c19f', label:'ready-for-contribution', command:'/assign',
     instruction:'Check the three-issue limit. Only the author or owner can claim contributor-created issues. On an eligible issue, comment /assign and wait for confirmation.'
@@ -110,7 +126,7 @@ function assess(x, data) {
   const checked = data?.checked || 0;
   const cleanGuide = data?.guide?.url;
   if (!demo && cleanGuide) links.push({name:'Contribution guide',url:cleanGuide});
-  else if (!demo && rule) links.push({name:'Project rules',url:'https://github.com/'+x.repo+'/blob/main/CONTRIBUTING.md'});
+  else if (!demo && rule) links.push({name:'Project rules',url:'https://github.com/'+x.repo+'/blob/'+(rule.branch||'main')+'/CONTRIBUTING.md'});
   const related = history(data?.events);
   for (const pr of related.prs.slice(0,4)) links.push({name:'Related PR #'+pr.html_url.split('/').pop(),url:pr.html_url});
   for (const e of [related.restriction,...related.claims.slice(0,2)]) {
@@ -131,17 +147,28 @@ function assess(x, data) {
   if (x.blocked) return report('blocked','On hold','A label indicates triage, duplication or a blocker.','Wait for the maintainer to clear the blocker.','bad');
   const changed = rule && data && data.guide?.sha !== rule.sha;
   if (changed) problems.push('Project rules changed or could not be verified.');
-  if (rule && !changed && !x.labels.some(s=>s.toLowerCase()===rule.label)) {
+  if (rule?.workflow==='milestone' && !changed && x.hasMilestone===false)
+    return report('milestone','Needs a milestone','This project requires a milestone for a human PR.','Choose an issue with a milestone. Do not request assignment.');
+  if (rule?.workflow==='comment' && !changed && x.labels.some(s=>/^(?:scope[ :/-]+)?simulator$/i.test(s)))
+    return report('moved','Simulator work moved','The project no longer accepts simulator work in this repository.','Read the guide and look for the corresponding issue in CircuitVerse/cv-frontend-vue.');
+  if (rule?.label && !changed && !x.labels.some(s=>s.toLowerCase()===rule.label)) {
     return report('approval','Awaiting approval','Missing the project’s “'+rule.label+'” label.','Wait for the required label before requesting assignment.');
   }
   if (related.prs.length)
-    return report('overlap','Check for overlap','An open or merged pull request references this issue. It may cover only part of the task.','Compare the work with the related PR before deciding whether to ask about remaining scope.');
+    return report('overlap','Check for overlap','An open or merged pull request references this issue. It may cover only part of the task.','Compare the work with the related PR and consult the project guide before taking another step.');
   if (related.claims.length)
-    return report('claim','Possible claim','Someone has expressed interest or requested assignment in the discussion.','Check the thread for a response before asking. A request alone does not confirm ownership.');
+    return report('claim','Possible claim','Someone has expressed interest or requested assignment in the discussion.','Read the discussion to verify remaining work. A comment alone does not confirm ownership.');
   if (demo) return report('practice','Practice issue','Fictional data. No GitHub request was made.','Review this practice plan.','ok',false,'I’d like to help. Could we confirm the scope before I start?');
   if (!data) return report('preview','Unchecked','No assignee is listed. Discussion and PRs have not been checked.','Check the issue for recent activity.','neutral',false);
+  if (rule?.workflow==='milestone' && x.hasMilestone==null)
+    problems.push('The issue response did not establish whether a milestone exists.');
   if (problems.length || !data.guide)
     return report('partial','Verify on GitHub','Some information is missing or has changed.','Read the current rules, discussion and related pull requests on GitHub before acting.');
+  if (rule?.workflow==='milestone')return report('direct','Review milestone','A milestone is present. This project does not use assignment requests for human PRs.',rule.instruction,'neutral',false);
+  if (rule?.workflow==='comment')return report('comment','Comment before work','No active claim was detected. Confirm this is a platform task.',rule.instruction,'neutral',false,
+    'I’d like to work on this.');
+  if (rule?.workflow==='assignment')return report('request','Request assignment','The guide requires assignment before work begins.',rule.instruction,'neutral',false);
+  if (rule?.workflow==='proposal')return report('proposal','Propose an approach','The project asks for maintainer confirmation.',rule.instruction,'neutral',false);
   if (rule?.command==='/assign' && x.author?.toLowerCase()!==x.repo.split('/')[0].toLowerCase())
     return report('author','Restricted claim','This issue was not confirmed as owner-created. Only the author or repository owner may claim it.','Verify your eligibility in the project guide.');
   if (rule) return report('request','Check eligibility','The required label is present and no conflicting activity was detected.',rule.instruction,'ok',false,
