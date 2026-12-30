@@ -33,7 +33,37 @@ function normalize(raw,now=Date.now()){
  return {number:x.number,title:String(x.title||'Untitled'),labels,assignees,age,starter,help,blocked,docs,score,reasons,body,comments:Number(x.comments)||0};
  });
 }
-function filterIssues(issues,{query='',unassigned=true,starter=false,hideBlocked=true,sort='fit'}={}){const q=query.trim().toLowerCase();return issues.filter(x=>(!unassigned||!x.assignees.length)&&(!hideBlocked||!x.blocked)&&(!starter||x.starter||x.help)&&(!q||[x.title,...x.labels,x.body].join(' ').toLowerCase().includes(q))).sort((a,b)=>sort==='recent'?(a.age??Infinity)-(b.age??Infinity)||b.number-a.number:b.score-a.score||(a.age??Infinity)-(b.age??Infinity)||b.number-a.number);}
+const LEVELS=['any','beginner','intermediate','advanced'];
+const INTERESTS={frontend:['frontend','front end','ui','ux','css','html','react','vue','angular','svelte','accessibility','web interface','user interface'],backend:['backend','back end','api','database','server','postgres','mysql','mongodb','kafka','replication','authentication','rest','graphql'],documentation:['documentation','docs','readme','tutorial','guide','examples'],testing:['test','tests','testing','unit test','integration test','regression','coverage','test suite'],ai:['ai','ml','machine learning','llm','agent','agents','inference','embedding','model training'],devops:['devops','ci','cd','docker','kubernetes','deployment','github actions','build pipeline','terraform'],design:['design','ux','ui','accessibility','layout','typography','figma','visual design']};
+const SKILL_ALIASES={js:['javascript','js','.js'],javascript:['javascript','js','.js'],ts:['typescript','ts','.ts'],typescript:['typescript','ts','.ts'],python:['python','.py'],py:['python','.py'],react:['react','reactjs','react.js'],node:['node.js','nodejs','node js','node'], 'node.js':['node.js','nodejs','node js'],golang:['golang','.go','go language','go module','go test','go code','go driver'],go:['golang','.go','go language','go module','go test','go code','go driver'],sql:['sql','postgresql','mysql','sqlite','sql server'],postgres:['postgres','postgresql'],postgresql:['postgres','postgresql'],'c++':['c++','cpp','.cpp'],'c#':['c#','csharp','.cs'],'.net':['.net','dotnet'],rust:['rust','.rs'],java:['java','.java'],html:['html','.html'],css:['css','.css']};
+function normalizeProfile(raw={}){
+ const experience=LEVELS.includes(raw?.experience)?raw.experience:'any';
+ const interest=Object.hasOwn(INTERESTS,raw?.interest)?raw.interest:'any';
+ const items=Array.isArray(raw?.skills)?raw.skills:String(raw?.skills||'').split(',');
+ const skills=[...new Set(items.map(s=>String(s).trim().toLowerCase()).filter(s=>s&&s.length<=50))].slice(0,12);
+ return {experience,interest,skills};
+}
+function hasProfile(profile){return profile.experience!=='any'||profile.interest!=='any'||profile.skills.length>0;}
+function hasTerm(text,term){const escaped=term.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');return new RegExp((term.startsWith('.')?'':'(^|[^a-z0-9])')+escaped+'(?=$|[^a-z0-9])','i').test(text);}
+function issueLevel(issue){const labels=issue.labels.join(' ').toLowerCase();if(/\b(advanced|expert|hard)\b/.test(labels))return 'advanced';if(/\b(intermediate|medium|good second issue)\b/.test(labels))return 'intermediate';if(issue.starter)return 'beginner';return 'unknown';}
+function profileFit(issue,rawProfile){
+ const profile=normalizeProfile(rawProfile);const base=issue.score;let adjustment=0;const profileReasons=[];const text=[issue.title,...issue.labels,issue.body].join(' ').toLowerCase();const labelNames=issue.labels.map(x=>x.toLowerCase());
+ if(profile.experience!=='any'){
+  const level=issueLevel(issue);
+  if(level===profile.experience){adjustment+=5;profileReasons.push('Experience match: '+level+' (+5)');}
+  else if(level!=='unknown'){const penalty=profile.experience==='beginner'&&level==='advanced'?-6:-3;adjustment+=penalty;profileReasons.push('Different difficulty label: '+level+' ('+penalty+')');}
+  else profileReasons.push('No explicit difficulty label');
+ }
+ const matched=profile.skills.filter(skill=>labelNames.includes(skill)||(skill.length>1&&(Object.hasOwn(SKILL_ALIASES,skill)?SKILL_ALIASES[skill]:[skill]).some(term=>hasTerm(text,term))));
+ if(matched.length){const points=Math.min(matched.length*3,9);adjustment+=points;profileReasons.push('Skill mentions: '+matched.join(', ')+' (+'+points+')');}
+ else if(profile.skills.length)profileReasons.push('No matching skill mentions');
+ if(profile.interest!=='any'){
+  const match=INTERESTS[profile.interest].some(term=>hasTerm(text,term));
+  if(match){adjustment+=4;profileReasons.push('Interest match: '+profile.interest+' (+4)');}else profileReasons.push('No '+profile.interest+' interest signal');
+ }
+ return {...issue,baseScore:base,profileScore:adjustment,score:base+adjustment,profileReasons};
+}
+function filterIssues(issues,{query='',unassigned=true,starter=false,hideBlocked=true,sort='fit',profile={}}={}){const q=query.trim().toLowerCase();return issues.filter(x=>(!unassigned||!x.assignees.length)&&(!hideBlocked||!x.blocked)&&(!starter||x.starter||x.help)&&(!q||[x.title,...x.labels,x.body].join(' ').toLowerCase().includes(q))).map(x=>profileFit(x,profile)).sort((a,b)=>sort==='recent'?(a.age??Infinity)-(b.age??Infinity)||b.number-a.number:b.score-a.score||(a.age??Infinity)-(b.age??Infinity)||b.number-a.number);}
 function checklist(issue,repo){return `# Contribution checklist — ${repo} #${issue.number}\n\n${issue.title}\n\n- [ ] Read the README and contribution guide.\n- [ ] Read the issue and latest discussion; check linked PRs.\n- [ ] Confirm with maintainers that the issue is available and clarify the scope.\n- [ ] Reproduce the issue or verify the requested change.\n- [ ] Make the smallest relevant change on a branch.\n- [ ] Run the relevant tests and document the results.\n- [ ] Open a PR following the project’s instructions.\n\nSuggested comment (edit before posting):\nHi! I’m interested in working on this issue. Is it still available, and is there anything I should clarify before starting?\n`;}
-const api={parseRepo,normalize,filterIssues,checklist};if(typeof module!=='undefined')module.exports=api;else root.RepoScout=api;
+const api={parseRepo,normalize,filterIssues,checklist,normalizeProfile,hasProfile,profileFit,issueLevel};if(typeof module!=='undefined')module.exports=api;else root.RepoScout=api;
 })(typeof window!=='undefined'?window:globalThis);
