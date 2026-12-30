@@ -68,6 +68,8 @@ The code compares reviewed guide file revisions before using project-specific as
 - [OpenTelemetry Explorer](https://github.com/open-telemetry/opentelemetry-ecosystem-explorer/blob/6f751aa438cf42f2991e8542ad8494dacfd9c39d/CONTRIBUTING.md#L39-L45) uses a contribution welcome label.
 - [Zulip](https://github.com/zulip/zulip/blob/58e0e8b51864649630a5bbc5d26137645b1ad67f/CONTRIBUTING.md#L400-L407) uses help wanted and a claim bot.
 
+A **possible claim** is a reason to check the discussion. It is not an assignment. RepoScout looks for self-assignment commands on their own line, explicit requests and statements about work or a prepared patch. It ignores common code examples and quotes. A withdrawal, unassignment event or named expiration clears only the relevant person's earlier request. Check the source comment before deciding whether to move on. The parser can miss expressions in other languages or mistake discussion for intent.
+
 For other projects, inspect the linked contribution guide manually. RepoScout does not know your identity, assignment quota or eligibility. Some PRs and claims have no visible reference in the issue timeline. A reference may cover only part of a task. Confirm scope with the maintainer.
 
 ## Data boundaries

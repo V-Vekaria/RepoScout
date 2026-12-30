@@ -21,6 +21,56 @@ const explicitStop = /\b(?:do not|don['’]t|please avoid|never)\s+(?:ask (?:for
 const strip = s => String(s || '').replace(/<!--[\s\S]*?-->/g,'').replace(/\x60{3,}[\s\S]*?\x60{3,}/g,'')
   .replace(/^>.*$/gm,'').replace(/[*_\x60]/g,'').replace(/\s+/g,' ').trim();
 
+// Commands must stand on their own line. Ignore code examples and blockquotes
+// so that someone explaining how to claim an issue doesn't reserve it.
+function commentLines(markdown) {
+  const lines=[];
+  let fence='';
+  for (const raw of String(markdown||'').replace(/<!--[\s\S]*?(?:-->|$)/g,'').split(/\r?\n/)) {
+    const trimmed=raw.trim();
+    if(fence){
+      if(trimmed.startsWith(fence)&&!trimmed.replace(/[\x60~]/g,'').trim())fence='';
+      continue;
+    }
+    const marker=trimmed.match(/^(\x60{3,}|~{3,})/);
+    if(marker){fence=marker[1];continue;}
+    if(!trimmed||/^(?: {4}|\t|\s*>)/.test(raw))continue;
+    const line=trimmed.replace(/(\x60+).*?\1/g,' ').replace(/https?:\/\/\S+/gi,' ')
+      .replace(/[*_]/g,'').replace(/[’‘]/g,"'").replace(/\s+/g,' ').trim();
+    if(line)lines.push(line);
+  }
+  return lines;
+}
+const selfClaim=/^(?:\/(?:assign|claim)(?: +@me)?|@zulipbot claim)[.!]?$/i;
+const selfRelease=/^(?:\/(?:unassign|unclaim)(?: +@me)?|@zulipbot abandon)[.!]?$/i;
+const withdrawal=/\b(?:i(?:'m| am) (?:no longer working on|stepping (?:away|down) from|unable to work on)|i (?:can(?:not|'t) work on|give up)|i(?:'m| am) giving up) (?:it|this|the issue)\b|\b(?:please unassign me|i (?:withdraw|give up) my claim)\b/i;
+const cannotContinue=/\bi (?:won't be able to|can't|can no longer) (?:take|work on|finish|continue with) (?:this|it|the issue)\b/i;
+const requestAssignment=/\bassign (?:this (?:issue )?to )?me\b/i;
+const anotherTask=/\b(?:on|for|fixing|take|implementing) (?:some(?:thing)? else|another|a different|other|unrelated)\b/i;
+const workSignals=[
+  /\bi(?:'m| am|'ll| will|'d like to| would like to) (?:(?:currently|already|actively) )?work(?:ing)? on (?:the |fixing |implementing |resolving )/i,
+  /\bi(?:'m| am) (?:already |currently |actively )?(?:working on|fixing|implementing|addressing|tackling) (?:this|it|the (?:issue|bug|fix|task|feature))\b/i,
+  /\bi(?:'ve| have) (?:already )?started (?:working on|fixing|implementing) (?:this|it|the issue)\b/i,
+  /\bi(?:'m| am) interested in (?:working on|taking|fixing) (?:this|it|the issue)\b/i,
+  /\b(?:i(?:'ll| will| can|'d like to| would like to)|(?:can|may|could) i) (?:take(?: care of)?|claim|work on|fix|tackle|address) (?!this(?: one| issue| task| bug)? to\b)(?:it|this|the (?:issue|task|bug))\b/i,
+  /\bi(?:'ve| have) (?:a |the |my )?(?:patch|fix|pr|pull request) ready\b/i,
+  /\bi(?:'ll| will|'m going to| am going to) (?:open|send|submit|raise) (?:a |my |the )?(?:pr|pull request|patch)\b/i
+];
+function claimAction(lines){
+  let action=null;
+  for(const line of lines){
+    if(selfRelease.test(line)){action='release';continue;}
+    if(selfClaim.test(line)){action='claim';continue;}
+    for(const sentence of line.split(/(?<=[.!?;])\s+/)){
+      if(anotherTask.test(sentence)||/\b(?:if|unless|suppose|for example|e\.g\.)\s+(?:i|you)\b/i.test(sentence))continue;
+      if(withdrawal.test(sentence)||cannotContinue.test(sentence)){action='release';continue;}
+      if(/\b(?:do not|don't|never|not to|avoid)\s+assign\b/i.test(sentence))continue;
+      if(requestAssignment.test(sentence)||workSignals.some(re=>re.test(sentence)))action='claim';
+    }
+  }
+  return action;
+}
+
 function history(events) {
   const claims = new Map(), prs = new Map();
   let restriction = null;
@@ -29,20 +79,25 @@ function history(events) {
     if (pr?.pull_request && /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+$/i.test(pr.html_url || '')) {
       if (pr.state==='open' || pr.pull_request.merged_at) prs.set(pr.html_url,pr);
     }
-    if (e.event !== 'commented') continue;
-    const body = strip(e.body);
-    const author = e.user?.login?.toLowerCase();
-    if (!author || !body) continue;
-    if (['OWNER','MEMBER','COLLABORATOR'].includes(e.author_association) && explicitStop.test(body)) restriction = e;
-    if (e.user.type==='Bot' || /\[bot\]$/.test(author)) {
-      const cleared = body.match(/(?:assignment (?:expired|released) for|unassigned)\s+@([\w-]+)/i);
-      if (cleared) claims.delete(cleared[1].toLowerCase());
+    if(e.event==='unassigned'&&e.assignee?.login){
+      claims.delete(e.assignee.login.toLowerCase());
       continue;
     }
-    if (/^(?:\/unassign|@zulipbot abandon)\b|\b(?:no longer working|stepping (?:away|down)|give up (?:my|this)|can['’]t work on this)\b/i.test(body))
-      claims.delete(author);
-    else if (/^(?:\/assign|@zulipbot claim)\b|\b(?:assign (?:this (?:issue )?to )?me|i(?:'m| am|’m) (?:currently )?working on|i(?:'ll| will|’ll) (?:take|work on)|i(?:'d| would|’d) like to work on|can i (?:take|work on|claim))\b/i.test(body))
-      claims.set(author,e);
+    if(e.event!=='commented')continue;
+    const author=e.user?.login?.toLowerCase();
+    if(!author)continue;
+    const lines=commentLines(e.body);
+    if(!lines.length)continue;
+    const body=lines.join(' ');
+    if(['OWNER','MEMBER','COLLABORATOR'].includes(e.author_association)&&explicitStop.test(body))restriction=e;
+    if(e.user.type==='Bot'||/\[bot\]$/.test(author)){
+      const cleared=body.match(/^(?:assignment (?:expired|released) for|unassigned)\s+@([\w-]+)/i);
+      if(cleared)claims.delete(cleared[1].toLowerCase());
+      continue;
+    }
+    const action=claimAction(lines);
+    if(action==='release')claims.delete(author);
+    if(action==='claim')claims.set(author,e);
   }
   return {claims:[...claims.values()],prs:[...prs.values()],restriction};
 }
