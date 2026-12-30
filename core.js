@@ -1,0 +1,33 @@
+(function(root){
+'use strict';
+const DAY=86400000;
+function parseRepo(input){
+ let s=String(input||'').trim();
+ if(/^https?:\/\//i.test(s)){const u=new URL(s);if(u.hostname.toLowerCase()!=='github.com')throw Error('Enter a github.com repository URL.');s=u.pathname.replace(/^\/+|\/+$/g,'');}
+ s=s.replace(/\.git$/i,'').replace(/\/$/,'');
+ if(!/^[a-zA-Z0-9][a-zA-Z0-9-]*\/[a-zA-Z0-9_.-]+$/.test(s))throw Error('Use owner/repository or a GitHub repository URL.');
+ return s;
+}
+function normalize(raw,now=Date.now()){
+ if(!Array.isArray(raw))throw Error('Expected a list of GitHub issues.');
+ return raw.filter(x=>x&&x.state==='open'&&!x.pull_request&&Number.isInteger(x.number)).map(x=>{
+ const labels=(x.labels||[]).map(l=>typeof l==='string'?l:l.name).filter(Boolean);
+ const names=labels.map(s=>s.toLowerCase());
+ const assignees=(x.assignees||[]).map(a=>a.login).filter(Boolean);if(x.assignee?.login&&!assignees.includes(x.assignee.login))assignees.push(x.assignee.login);
+ const age=Number.isFinite(Date.parse(x.updated_at))?Math.max(0,Math.floor((now-Date.parse(x.updated_at))/DAY)):null;
+ const starter=names.some(l=>/good first issue|beginner|first[- ]timer|easy/.test(l));
+ const help=names.some(l=>/help wanted|up for grabs|contributions welcome/.test(l));
+ const blocked=names.some(l=>/blocked|duplicate|wontfix|won.t fix|needs triage|invalid/.test(l));
+ const docs=names.some(l=>/doc(s|umentation)?\b/.test(l));
+ const body=String(x.body||'');const reasons=[];let score=0;
+ if(starter){score+=4;reasons.push('Starter-friendly label');} if(help){score+=2;reasons.push('Help requested');} if(docs){score+=1;reasons.push('Documentation label');}
+ if(!assignees.length){score+=2;reasons.push('No assignee shown');}else{score-=5;reasons.push('Already assigned');}
+ if(age!==null&&age<=30){score++;reasons.push('Updated within 30 days');}if(age!==null&&age>90){score-=2;reasons.push('No update for over 90 days');}
+ if(body.trim().length<80){score--;reasons.push('Limited issue description');}if(blocked){score-=6;reasons.push('May be blocked or need triage');}
+ return {number:x.number,title:String(x.title||'Untitled'),labels,assignees,age,starter,help,blocked,docs,score,reasons,body,comments:Number(x.comments)||0};
+ });
+}
+function filterIssues(issues,{query='',unassigned=true,starter=false,hideBlocked=true,sort='fit'}={}){const q=query.trim().toLowerCase();return issues.filter(x=>(!unassigned||!x.assignees.length)&&(!hideBlocked||!x.blocked)&&(!starter||x.starter||x.help)&&(!q||[x.title,...x.labels,x.body].join(' ').toLowerCase().includes(q))).sort((a,b)=>sort==='recent'?(a.age??Infinity)-(b.age??Infinity)||b.number-a.number:b.score-a.score||(a.age??Infinity)-(b.age??Infinity)||b.number-a.number);}
+function checklist(issue,repo){return `# Contribution checklist — ${repo} #${issue.number}\n\n${issue.title}\n\n- [ ] Read the README and contribution guide.\n- [ ] Read the issue and latest discussion; check linked PRs.\n- [ ] Confirm with maintainers that the issue is available and clarify the scope.\n- [ ] Reproduce the issue or verify the requested change.\n- [ ] Make the smallest relevant change on a branch.\n- [ ] Run the relevant tests and document the results.\n- [ ] Open a PR following the project’s instructions.\n\nSuggested comment (edit before posting):\nHi! I’m interested in working on this issue. Is it still available, and is there anything I should clarify before starting?\n`;}
+const api={parseRepo,normalize,filterIssues,checklist};if(typeof module!=='undefined')module.exports=api;else root.RepoScout=api;
+})(typeof window!=='undefined'?window:globalThis);
