@@ -16,7 +16,7 @@ Paste a public repo or issue URL. No account, installation or API key required. 
 | A project | Paste `owner/repository`, a GitHub URL or an issue-list link. |
 | One issue | Paste `owner/repository#123` or the issue URL. RepoScout checks the number even if the issue is closed or hidden by filters. |
 | A language or skill | Choose **Find a project**. The optional language goes to GitHub. Your skill and interest preferences run locally. |
-| A programme or team | Use **Compare repos** for up to eight public repositories. Copy a link that contains only their names. Recipients review the list before loading it and apply their own preferences. |
+| A programme or team | Use **Compare repos** for up to eight public repositories. Copy a link that contains only their names. Recipients review the list before loading it and apply their own preferences. [Open an example list](https://v-vekaria.github.io/RepoScout/#repos=v-vekaria%2Freposcout%2Cvib3withsimran%2Fai-context-companion). |
 | A few minutes to practise | [Try the offline demo](https://v-vekaria.github.io/RepoScout/#demo), build a checklist and copy or download it as Markdown. |
 
 ## Why the same four issues can appear

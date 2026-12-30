@@ -65,6 +65,7 @@ let saved=bookmarks(), profile=core.normalizeProfile(read(PROFILE,{}));
 let mode='home', targets=[], issues=[], pages=[], failures=[], examined=0, exact=false, language='';
 let epoch=0, busy=false, controller=null, inspection=null, selected=null, dialogMode='', typing, visible=[];
 const decisions=new Map();
+const expandedRepos=new Set();
 const initialStates=new WeakMap();
 let wantExact=false;
 const savedPageSize=6;
@@ -121,6 +122,7 @@ function openModal(kind,title) {
     }[kind];
   }
   if(!modal.open)modal.showModal();
+  else $('close').focus();
   modal.scrollTop=0;
 }
 function restoreFields(){
@@ -136,9 +138,16 @@ function closeModal(){
 modal.addEventListener('close',()=>{
   if(modal.open)return;
   clearTimeout(tourTimer);
+  // Updating a check replaces its card, so the browser's old focus target
+  // may have been removed. Match the new control by repository and number.
+  const issueKey=dialogMode==='issue'?selected:null;
   inspection?.abort();inspection=null;selected=null;
   if(dialogMode==='profile'||dialogMode==='discover')applyProfile();
   restoreFields();dialogMode='';message('toast','');
+  if(issueKey && mode!=='home'){
+    const action=[...document.querySelectorAll('[data-issue-key]')].find(node=>node.dataset.issueKey===issueKey);
+    (action||$('workTitle')).focus();
+  }
 });
 $('close').onclick=closeModal;
 modal.addEventListener('click',e=>{
@@ -270,7 +279,7 @@ function navigateHome(){
   $('workspace').hidden=true;$('welcome').hidden=false;$('repo').value='';$('load').disabled=false;
   $('homeNote').hidden=false;message('status','');$('issues').replaceChildren();
   if(location.hash)history.replaceState(null,'',location.pathname+location.search);
-  window.scrollTo(0,0);
+  window.scrollTo(0,0);$('repo').focus({preventScroll:true});
 }
 $('home').onclick=$('startOver').onclick=navigateHome;
 $('demo').onclick=()=>start('demo');
@@ -302,7 +311,7 @@ function merge(items) {
 function start(kind,repos=[],lang='',focus=null,refresh=false) {
   const id=++epoch; controller?.abort();controller=new AbortController();inspection?.abort();
   mode=kind;targets=repos;language=lang;issues=[];pages=[];failures=[];examined=0;decisions.clear();
-  if(!refresh)resetFilters();
+  if(!refresh){resetFilters();expandedRepos.clear();}
   busy=false;message('notice','');$('workTitle').textContent={
     demo:'Sample project',replay:'Four-issue replay',saved:'Saved issues',repo:repos[0],compare:'Compare repos',
     discover:lang?'Discover · '+lang:'Discover issues'
@@ -432,8 +441,9 @@ function card(x,group=false) {
   if(x.labels.length) n.append(el('p','sub',x.labels.slice(0,6).join(' · ')+(x.labels.length>6?' …':'')));
   n.append(explain(x,d));
   const foot=el('div','row issuefoot');
-  foot.append(el('span','sub',offline?'Sample data':d.checked?'Checked '+time(d.checked):'Loaded '+time(x.fetched)+' · '+x.comments+' comments'),
-    button(x.replay?'View snapshot':offline?'Build checklist':d.checked?'Review check':'Check issue',()=>inspect(x)));
+  const action=button(x.replay?'View snapshot':offline?'Build checklist':d.checked?'Review check':'Check issue',()=>inspect(x));
+  action.dataset.issueKey=x.key;
+  foot.append(el('span','sub',offline?'Sample data':d.checked?'Checked '+time(d.checked):'Loaded '+time(x.fetched)+' · '+x.comments+(x.comments===1?' comment':' comments')),action);
   n.append(foot);return n;
 }
 function publishTools() {
@@ -496,10 +506,10 @@ function render(){
   // Keep an explicit blocker below viable suggestions. It remains inspectable.
   if($('sort').value==='fit')visible.sort((a,b)=>Number(stateFor(a).stop)-Number(stateFor(b).stop));
   const left=issues.filter(x=>x.state==='open'&&!x.assignees.length).length;
-  const info=[issues.length+(mode==='saved'?' loaded':' open issues'),left+' unassigned',issues.filter(i=>i.starter||i.help).length+' starter / help'];
-  if(!demo && mode!=='saved')info.push(examined+' items examined');
+  const info=[issues.length+(mode==='saved'?' loaded':issues.length===1?' open issue':' open issues'),left+' unassigned',issues.filter(i=>i.starter||i.help).length+' starter / help'];
+  if(!demo && mode!=='saved')info.push(examined+(examined===1?' item examined':' items examined'));
   if(mode==='saved')info.unshift(saved.length+' saved');
-  if(mode==='compare')info.unshift(targets.length+' repositories');
+  if(mode==='compare')info.unshift(targets.length+(targets.length===1?' repository':' repositories'));
   $('summary').textContent=info.join(' · ');
   publishTools();
   $('errors').replaceChildren();
@@ -514,9 +524,9 @@ function render(){
   $('unknownRow').hidden=!exact||profile.experience==='any';
   const matches=exact?visible.length:all.filter(i=>i.exactMatch).length;
   $('strict').textContent='Matching only'+(active?' ('+matches+')':'');
-  $('results').textContent=busy?'Checking GitHub…':exact?visible.length+' of '+all.length+' eligible':visible.length+' of '+issues.length+' issues';
+  $('results').textContent=busy?'Checking GitHub…':exact?visible.length+' of '+all.length+' eligible':visible.length+' of '+issues.length+(issues.length===1?' issue':' issues');
   const hint=exact?'Matching '+profileLabel()+(profile.skills.length>1?' · any one listed skill':'')+
-      ($('unknown').checked?' · unknown difficulty included':''):active?'Ranking by '+profileLabel()+'. Choose Matching only to hide mismatches.':'';
+      ($('unknown').checked?' · unknown difficulty included':''):active?($('sort').value==='recent'?'Sorted by update date. Showing fit for ':'Ranking by ')+profileLabel()+'. Choose Matching only to hide mismatches.':'';
   message('filterHint',hint);
   const root=$('issues');root.replaceChildren();
   if(!visible.length){
@@ -530,9 +540,12 @@ function render(){
       head.append(el('h2','',repo),button('Explore repo',()=>start('repo',[repo]),'link'));
       section.append(head);
       const show=list=>list.forEach(i=>section.append(card(i,true)));
-      show(items.slice(0,3));
-      if(items.length>3){
-        const more=button('Show '+(items.length-3)+' more from this repo',()=>{more.remove();show(items.slice(3));},'link');
+      show(expandedRepos.has(repo)?items:items.slice(0,3));
+      if(items.length>3&&!expandedRepos.has(repo)){
+        const more=button('Show '+(items.length-3)+' more from this repo',()=>{
+          expandedRepos.add(repo);more.remove();show(items.slice(3));
+          section.querySelectorAll?.('[data-issue-key]')[3]?.focus();
+        },'link');
         section.append(more);
       }
       root.append(section);
@@ -605,7 +618,7 @@ function showPlan(x,d) {
   const plan=$('plan'), demo=x.sample||x.replay;
   plan.replaceChildren(el('h3','',x.title),tagsFor(x,d));
   if(x.replay)plan.append(el('p','sub','Snapshot from 30 Dec 2026. Follow the source links for current status.'));
-  if(!demo)plan.append(el('p','sub','Checked '+new Date(d.checked).toLocaleString()+' · '+x.comments+' comments'));
+  if(!demo)plan.append(el('p','sub','Checked '+new Date(d.checked).toLocaleString()+' · '+x.comments+(x.comments===1?' comment':' comments')));
   const note=el('div','callout '+d.tone);note.append(el('strong','',d.reason),el('p','',d.next));
   plan.append(note);
   if(d.problems.length)plan.append(el('p','warning',d.problems.join(' ')));

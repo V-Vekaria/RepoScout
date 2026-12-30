@@ -14,7 +14,7 @@ class Element {
   addEventListener(k,f){this.listeners[k]=f;}
   getContext(){const gradient=()=>({addColorStop(){}});return {fillRect(){},createLinearGradient:gradient,createRadialGradient:gradient};}
   toDataURL(){return 'data:,';}
-  focus(){}
+  focus(){this.focused=true;}
   showModal(){this.open=true;}
   close(){this.open=false;this.listeners.close?.();}
   click(){if(!this.disabled)return this.onclick?.();}
@@ -33,7 +33,7 @@ function setup(request=async()=>{throw Error('unexpected network request');},sto
     const n=e[m[3]]=new Element(m[1]);n.hidden=/\bhidden\b/.test(m[2]);n.checked=/\bchecked\b/.test(m[2]);
   }
   e.sort.value='fit';
-  const document={body:new Element('body'),getElementById:id=>e[id],querySelector:()=>new Element(),querySelectorAll:()=>[],createElement:tag=>new Element(tag)};
+  const document={body:new Element('body'),getElementById:id=>e[id],querySelector:()=>new Element(),querySelectorAll:selector=>selector==='[data-issue-key]'?e.issues.flat.filter(n=>n.dataset.issueKey):[],createElement:tag=>new Element(tag)};
   const ctx={document,URL,Date,Blob,AbortController,AbortSignal,clearTimeout,
     setTimeout:(f,n)=>setTimeout(f,n).unref(),scrollTo(){},history:{replaceState(){}},
     localStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)},
@@ -102,7 +102,7 @@ test('issue-list URL loads real repository path and no PRs, appends more pages w
   const e=setup(async url=>url.includes('&page=2')?reply([raw(1),raw(2)]):reply([raw(),raw(13,{pull_request:{}})],200,'<next>; rel="next"'));
   await e.submit('https://github.com/quoppagames/escape.quoppa.xyz/issues');
   assert.match(e.requests[0],/quoppagames\/escape\.quoppa\.xyz\/issues\?/);
-  assert.match(e.summary.textContent,/1 open issues.*2 items examined/);
+  assert.match(e.summary.textContent,/1 open issue.*2 items examined/);
   await e.more.button(/Load more/).click();assert.equal(e.issues.children.length,2);
   assert(!e.more.children.length);assert(e.issues.flat.some(n=>n.href?.endsWith('/issues/2')));
 });
@@ -113,6 +113,7 @@ test('pasted issue URL checks the specific number even when excluded by default 
   assert.equal(e.dialogTitle.textContent,'a/b #42');assert.match(e.plan.text,/Assigned to @alice/);
   assert.doesNotMatch(e.plan.text,/Suggested comment/);assert.match(e.issues.text,/Fix bug 1/);
   assert.match(e.notice.textContent,/outside your current filters/);
+  e.workTitle.focused=false;e.close.click();assert(e.workTitle.focused);
 });
 test('an older response cannot replace the active project',async()=>{
   let release;const slow=new Promise(resolve=>{release=resolve;});
@@ -167,4 +168,15 @@ test('failure to read storage does not prevent an offline demo or profile change
   const e=setup(undefined,{get(){throw Error('storage');},set(){throw Error('storage');}});
   e.demo.click();e.set('experience','advanced');assert.match(e.toast.textContent,/storage is unavailable/);
   assert.match(e.issues.children[0].text,/Improve error message/);
+});
+test('closing a live check restores keyboard focus to the new button, including expanded results',async()=>{
+  const e=setup(url=>url.includes('/timeline')?reply([]):url.includes('/community')?
+    reply({files:{contributing:{html_url:'https://github.com/a/b/blob/main/CONTRIBUTING.md'}}}):
+    url.endsWith('/1')?reply(raw()):reply([raw(1),raw(2),raw(3),raw(4)]));
+  e.compare.click();e.repos.value='a/b';await e.submitForm.click();
+  e.issues.button(/Show 1 more/).click();
+  const first=e.issues.flat.find(x=>x.dataset.issueKey==='a/b#1');
+  await first.click();e.close.click();
+  const current=e.issues.flat.find(x=>x.dataset.issueKey==='a/b#1');
+  assert.notEqual(first,current);assert.equal(current.textContent,'Review check');assert.equal(current.focused,true);
 });

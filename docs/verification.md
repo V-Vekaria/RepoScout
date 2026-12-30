@@ -56,7 +56,9 @@ The default filters excluded 18 assigned issues and 13 more flagged for triage. 
 
 Run `python3 build.py` and `node --test test.cjs checks.test.cjs ui-test.cjs`. The tests use deterministic inputs without contacting GitHub. The [original unit tests](../test.cjs) are joined by [matching and API tests](../checks.test.cjs) and [packaged UI tests](../ui-test.cjs). The latter use DOM doubles. They cannot evaluate layout or actual browser permissions.
 
-Manual checks cover Chrome at desktop width, narrow previews at 390 and 320 pixels, the Markdown download, the four-issue case and a live issue lookup. Repeat them before changing the layout or request flow.
+The initial [public build](https://github.com/V-Vekaria/RepoScout/actions/runs/52842474833) was tested in Chrome. Entering `V-Vekaria/RepoScout` displayed three open tasks. Beginner + Frontend narrowed the list to [#3](https://github.com/V-Vekaria/RepoScout/issues/3). Check issue linked the current project guide and the Markdown download completed. The [two-project link](https://v-vekaria.github.io/RepoScout/#repos=v-vekaria%2Freposcout%2Cvib3withsimran%2Fai-context-companion) asked for review before loading. Public issue counts can change.
+
+Testing also caught truncated mobile prompts, an incorrect match count after including unknown difficulty, and lost keyboard focus after a live check replaced a card. The corrections shorten mobile prompts, count the visible matches and restore focus by repository and issue number. The suite now includes 51 tests. Repeat the browser checks at desktop, 390 px and 320 px widths before changing the layout or request flow.
 
 ## What remains to validate
 
