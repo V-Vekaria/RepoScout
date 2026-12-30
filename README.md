@@ -11,9 +11,16 @@ Open `index.html` in a modern browser. The fictional sample dataset works offlin
 - Fetches up to 100 recently updated open items and removes pull requests.
 - Filters by keyword, assignment, contributor-friendly labels and triage/blocked labels.
 - Ranks issues by explicit, deterministic signals and explains each score.
+- Optionally personalises rankings by contributor experience, skills and contribution interest. No login or personal data beyond the preferences is needed; those preferences stay in browser local storage and can be reset.
 - Creates a downloadable Markdown contribution checklist with a suggested comment; it never posts anything.
 
 Scoring: starter label +4; help label +2; docs label +1; no assignee +2 (assigned -5); update within 30 days +1; over 90 days -2; short description -1; blocked/triage-type label -6. A higher score is not an estimate of complexity or proof of availability.
+
+### Optional contributor profile
+
+Select an experience level, enter up to 12 comma-separated skills and/or choose an interest, then click Apply profile. A difficulty-label match adds 5; a different explicit difficulty subtracts 3 (advanced issues for beginners subtract 6); unlabeled difficulty is neutral. Skill mentions in the title, labels or body add 3 each, capped at 9. An interest keyword match adds 4. The UI shows the base and profile adjustment separately with evidence. Reset returns to the default ranking. Sort by Best fit to see ranked results; Recently updated intentionally sorts by date instead.
+
+Matching is deterministic keyword/label matching, not an AI assessment of proficiency. An issue might mention a technology without requiring it, or require skills that are not mentioned. Availability must still be verified with maintainers.
 
 ## Evidence and limits
 
@@ -21,11 +28,16 @@ The SWoC onboarding brief explicitly suggests a tool that filters issues by labe
 
 ## Tests
 
-Run `node --test test.cjs ui-test.cjs` with Node.js. Thirteen tests passed during development: parsing, excluding PRs/closed issues, scoring, filtering, the blocked/triage improvement, checklist creation, UI event wiring, mocked API success and mocked rate limiting. The simulated browser DOM is not a visual/browser test. On 30 December 2026, the live GitHub API and actual desktop Chrome browser workflow were also verified. See the following live test record.
+Run `node --test test.cjs ui-test.cjs` with Node.js. Twenty-one tests passed during development: parsing, excluding PRs/closed issues, scoring, filtering, the blocked/triage improvement, checklist creation, UI event wiring, mocked API success and mocked rate limiting, distinct profile rankings, score explanations, unknown difficulty, skill boundaries, score caps, local preference persistence and reset. The simulated browser DOM is not a visual/browser test. On 30 December 2026, the live GitHub API and actual desktop Chrome browser workflow were also verified. See the following live test record.
 
 ### URL parsing improvement — 30 December 2026
 
 A user pasted `https://github.com/quoppagames/escape.quoppa.xyz/issues`; the initial validator rejected the suffix. The parser now extracts the first two GitHub path segments and accepts repository subpages. Three regression tests cover issue-list/issue URLs, unsafe and incomplete URLs, and the actual UI submission path.
+
+### Contributor personalisation verification — 30 December 2026
+
+- In desktop Chrome, setting React/TypeScript and Frontend put sample issue #21 first (Fit 13, base 3 + profile 10). Setting Python and Documentation then placed sample issue #12 first (Fit 12).
+- On the live `quoppagames/escape.quoppa.xyz` repository with 10 issues, the Beginner profile ranked issue #4 first (Fit 12), while the Advanced profile ranked issue #10 first (Fit 8). Reset restored general ranking.
 
 ### Live browser verification — 30 December 2026
 
@@ -49,4 +61,4 @@ To deploy on GitHub Pages, upload the files to a new repository, enable Pages fr
 
 ## SWoC submission description
 
-RepoScout helps new open-source contributors reduce the manual effort of finding their first issue. It reads public GitHub issues, surfaces transparent signals such as beginner labels, assignment and recent activity, and generates a contribution checklist. I built a small prototype with Codex, tested it on a realistic fictional issue dataset and improved it by filtering out blocked and triage issues by default.
+RepoScout helps new open-source contributors reduce the manual effort of finding their first issue. It reads public GitHub issues, surfaces transparent signals such as beginner labels, assignment and recent activity, and generates a contribution checklist. I built a small prototype with Codex, tested it on a realistic fictional issue dataset and improved it by filtering out blocked and triage issues by default, accepting copied issue URLs, and adding optional personalised matching verified with multiple profiles.
