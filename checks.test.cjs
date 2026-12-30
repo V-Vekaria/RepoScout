@@ -89,6 +89,10 @@ test('PR references distinguish open or merged work from closed, unmerged work',
     assert.equal(d.code,'overlap');assert(d.links.some(l=>l.name==='Related PR #30'));
   }
   assert.equal(rules.assess(issue(),{...full,events:[pr('closed')]}).code,'request');
+  const example=pr();example.source.issue.title='Document an example, unrelated to implementation';
+  const decision=rules.assess(issue(),{...full,events:[example]});
+  assert(decision.links.some(l=>l.name.startsWith('Related PR #30 · Document an example')));
+  assert.match(decision.reason,/mention alone does not confirm/);
 });
 test('label-based projects require exact labels, guide revision and evidence before a request',()=>{
   for(const [repo,rule] of Object.entries(rules.RULES)){

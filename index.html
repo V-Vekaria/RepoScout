@@ -728,7 +728,10 @@ function assess(x, data) {
   if (!demo && cleanGuide) links.push({name:'Contribution guide',url:cleanGuide});
   else if (!demo && rule) links.push({name:'Project rules',url:'https://github.com/'+x.repo+'/blob/'+(rule.branch||'main')+'/CONTRIBUTING.md'});
   const related = history(data?.events);
-  for (const pr of related.prs.slice(0,4)) links.push({name:'Related PR #'+pr.html_url.split('/').pop(),url:pr.html_url});
+  for (const pr of related.prs.slice(0,4)) {
+    const title=String(pr.title||'').replace(/\s+/g,' ').trim().slice(0,120);
+    links.push({name:'Related PR #'+pr.html_url.split('/').pop()+(title?' · '+title:''),url:pr.html_url});
+  }
   for (const e of [related.restriction,...related.claims.slice(0,2)]) {
     if (e?.html_url?.toLowerCase().startsWith(issueUrl(x).toLowerCase()+'#issuecomment-'))
       links.push({name:e===related.restriction?'Maintainer comment':'Possible claim',url:e.html_url});
@@ -755,7 +758,7 @@ function assess(x, data) {
     return report('approval','Awaiting approval','Missing the project’s “'+rule.label+'” label.','Wait for the required label before requesting assignment.');
   }
   if (related.prs.length)
-    return report('overlap','Check for overlap','An open or merged pull request references this issue. It may cover only part of the task.','Compare the work with the related PR and consult the project guide before taking another step.');
+    return report('overlap','Check for overlap','GitHub links an open or merged pull request to this issue. A mention alone does not confirm that the PR addresses the task.','Compare the PR title, description and changed files with the requested work. Check the project guide before taking another step.');
   if (related.claims.length)
     return report('claim','Possible claim','Someone has expressed interest or requested assignment in the discussion.','Read the discussion to verify remaining work. A comment alone does not confirm ownership.');
   if (demo) return report('practice','Practice issue','Fictional data. No GitHub request was made.','Review this practice plan.','ok',false,'I’d like to help. Could we confirm the scope before I start?');
