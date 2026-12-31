@@ -15,7 +15,7 @@ function number(n) {
   return n;
 }
 function client(request = root.fetch.bind(root)) {
-  const guides = new Map();
+  const guides = new Map(), repositories = new Map();
   async function get(path, signal) {
     const timer = AbortSignal.timeout(18000);
     const stop = signal ? AbortSignal.any([signal,timer]) : timer;
@@ -71,22 +71,45 @@ function client(request = root.fetch.bind(root)) {
   async function guide(repo,signal,force) {
     const id=repo.toLowerCase(), saved=guides.get(id);
     if (!force && saved && Date.now()-saved.time < 300000) return saved.guide;
+    guides.delete(id);
     const known = rules.RULES[id];
     const path = '/repos/'+safeRepo(repo)+(known?'/contents/CONTRIBUTING.md':'/community/profile');
     const {data}=await get(path,signal);
     const url=known ? data.html_url : data.files?.contributing?.html_url;
-    if (data.archived) throw Error('This repository is archived.');
+    if (signal?.aborted) throw signal.reason;
     if (!/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/blob\//i.test(url||'')) throw Error('No contribution guide confirmed.');
     const info={url,sha:known ? data.sha : null};
     guides.set(id,{time:Date.now(),guide:info});
     return info;
   }
+  // Neither a contribution file nor the community profile establishes whether
+  // the project is read-only. Fetch metadata only on a live check.
+  async function repository(repo,signal,force) {
+    const id=repo.toLowerCase(), saved=repositories.get(id);
+    if (!force && saved && Date.now()-saved.time < 300000) return saved;
+    repositories.delete(id);
+    const {data}=await get('/repos/'+safeRepo(repo),signal);
+    if (signal?.aborted) throw signal.reason;
+    if (typeof data?.full_name!=='string' || data.full_name.toLowerCase()!==id)
+      throw Error('Check the current repository name on GitHub.');
+    let state;
+    if (data.archived===true) state='archived';
+    else if (data.disabled===true) state='disabled';
+    else if (data.has_issues===false) state='issues-off';
+    else if (data.archived===false && data.disabled===false && data.has_issues===true) state='open';
+    else throw Error('GitHub returned incomplete repository settings.');
+    const date=typeof data.pushed_at==='string' ? Date.parse(data.pushed_at) : NaN;
+    const status={state,time:Date.now(),pushed:Number.isFinite(date)?new Date(date).toISOString().slice(0,10):''};
+    repositories.set(id,status);
+    return status;
+  }
   async function check(repo,n,signal,force=false) {
     const item = await one(repo,n,signal);
-    const info={events:[],guide:null,problems:[]};
-    const [thread,policy]=await Promise.allSettled([
+    const info={events:[],guide:null,repository:null,problems:[]};
+    const [thread,policy,status]=await Promise.allSettled([
       get('/repos/'+repo+'/issues/'+n+'/timeline?per_page=100',signal),
-      guide(repo,signal,force)
+      guide(repo,signal,force),
+      repository(repo,signal,force)
     ]);
     if (signal?.aborted) throw signal.reason;
     if (thread.status==='fulfilled' && Array.isArray(thread.value.data)) {
@@ -97,6 +120,8 @@ function client(request = root.fetch.bind(root)) {
     } else info.problems.push('Timeline unavailable. '+(thread.reason?.message||''));
     if (policy.status==='fulfilled') info.guide=policy.value;
     else info.problems.push(policy.reason.message);
+    if (status.status==='fulfilled') info.repository=status.value;
+    else info.problems.push('Repository status unavailable. '+status.reason.message);
     info.checked=Date.now();
     return {item,decision:rules.assess(item,info)};
   }

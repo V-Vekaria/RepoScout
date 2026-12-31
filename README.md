@@ -28,7 +28,7 @@ In the [four-issue replay](https://v-vekaria.github.io/RepoScout/#replay), selec
 ## What a recommendation means
 
 - **Fit** is a points total. Open **Why this score?** for contributions from labels, activity, assignment, issue text and your profile. A score is neither a percentage nor a prediction of acceptance.
-- **Availability** is separate. An unassigned issue can be blocked, under discussion or partly addressed by an existing pull request. Choose **Check issue** to read the current evidence. Known blockers take precedence over a high score.
+- **Availability** is separate. An unassigned issue can be blocked, under discussion or partly addressed by an existing pull request. Choose **Check issue** to read the evidence. RepoScout also checks for archived or disabled projects and disabled issue trackers. The last push date gives context about activity. It cannot tell you when a maintainer will reply.
 - **Next step** may be to wait, compare a pull request, verify the guide or ask for assignment. The app prepares a report or checklist. It never posts a comment, requests an assignment or runs commands from an issue.
 - **Find files and setup** checks filenames mentioned in an issue and links to matching files, setup and test sections at a specific revision. It is optional on live checklists and PR overlap reports. The same links appear in your Markdown export.
 - **Saved** keeps up to 60 bookmarks on this device. Reopening the list reads issue state in groups of six. Recheck the discussion before acting. Resetting your profile and removing bookmarks are separate actions.

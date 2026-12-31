@@ -131,6 +131,11 @@ function assess(x, data) {
   const links = [];
   if (!demo) links.push({name:'Issue on GitHub',url:issueUrl(x)});
   const checked = data?.checked || 0;
+  const repository=data?.repository;
+  if (!demo && checked) {
+    const name='Repository'+(repository?.pushed?' · last push '+repository.pushed+' UTC':' on GitHub');
+    links.push({name,url:'https://github.com/'+x.repo});
+  }
   const cleanGuide = data?.guide?.url;
   if (!demo && cleanGuide) links.push({name:'Contribution guide',url:cleanGuide});
   else if (!demo && rule) links.push({name:'Project rules',url:'https://github.com/'+x.repo+'/blob/'+(rule.branch||'main')+'/CONTRIBUTING.md'});
@@ -145,7 +150,14 @@ function assess(x, data) {
   }
   const problems = [...new Set(data?.problems || [])];
   const report = (code,label,reason,next,tone='warn',stop=true,draft='') =>
-    ({code,label,reason,next,tone,stop,draft,links,checked,problems,rule,guide:cleanGuide});
+    ({code,label,reason,next,tone,stop,draft,links,checked,problems,rule,guide:cleanGuide,repository});
+  const elsewhere='Look for a successor project in the README or choose a different repository.';
+  if (repository?.state==='archived')
+    return report('archived','Repository archived','This repository is read-only. Open issues cannot receive new comments or assignments.',elsewhere,'bad');
+  if (repository?.state==='disabled')
+    return report('disabled','Repository disabled','GitHub marks this repository as disabled.','Choose another repository or recheck after access is restored.','bad');
+  if (repository?.state==='issues-off')
+    return report('issues-off','Issues disabled','This repository has GitHub Issues turned off.','Check the project guide for the current issue tracker.','bad');
   const alternative = 'Choose another issue or check the latest discussion for a change.';
   if (x.state!=='open') return report('closed','Closed','GitHub lists this issue as closed.',alternative,'bad');
   if (x.assignees.length) return report('assigned','Assigned','Assigned to '+x.assignees.map(a=>'@'+a).join(', ')+'.',alternative,'bad');
@@ -172,7 +184,7 @@ function assess(x, data) {
   if (!data) return report('preview','Unchecked','No assignee is listed. Discussion and PRs have not been checked.','Check the issue for recent activity.','neutral',false);
   if (rule?.workflow==='milestone' && x.hasMilestone==null)
     problems.push('The issue response did not establish whether a milestone exists.');
-  if (problems.length || !data.guide)
+  if (problems.length || !data.guide || (checked && repository?.state!=='open'))
     return report('partial','Verify on GitHub','Some information is missing or has changed.','Read the current rules, discussion and related pull requests on GitHub before acting.');
   if (rule?.workflow==='milestone')return report('direct','Review milestone','A milestone is present. This project does not use assignment requests for human PRs.',rule.instruction,'neutral',false);
   if (rule?.workflow==='comment')return report('comment','Comment before work','No active claim was detected. Confirm this is a platform task.',rule.instruction,'neutral',false,
