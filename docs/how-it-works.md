@@ -113,7 +113,7 @@ Open Saved and choose **Watch** on up to three individual issues. The selection 
 
 Changes to issue state, assignment, locking, labels, comment count or issue text appear in the alert panel. A changed timestamp with no visible difference gets a general update notice. Changes between checks may be missed.
 
-An update or failed lookup retires the cached checklist. During this visit, the issue stays out of **Check another** suggestions until a fresh check. A visible blocker such as a new assignment takes priority. Otherwise **Recheck needed** reminds you of any previous claim or PR warning. Open the issue to recheck discussion, project rules and repository status.
+Opening a report while an alert is running waits for that result before showing a cached checklist. An update or failed lookup retires the checklist. During this visit, the issue stays out of **Check another** suggestions until a fresh check. A visible blocker such as a new assignment takes priority. Otherwise **Recheck needed** reminds you of any previous claim or PR warning. Open the issue to recheck discussion, project rules and repository status.
 
 **Stop watching** removes one selection. **Stop all**, leaving Saved, refreshing the list or an API failure ends the session. No system notifications, background service or messaging permissions are involved.
 

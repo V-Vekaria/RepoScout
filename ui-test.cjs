@@ -439,6 +439,58 @@ test('a failed watch or manual recheck retires a recently positive checklist unt
     assert.equal(e.requests.filter(url=>url.endsWith('/repos/a/b')).length,2);
   }
 });
+test('reviewing a cached report during an alert waits for the result and respects a rate limit',async()=>{
+  for(const failure of [false,true]){
+    let finish,lookup=0;
+    const e=setup(url=>{
+      if(url.endsWith('/repos/a/b'))return repoReply();
+      if(url.includes('/community'))return reply({files:{contributing:{html_url:'https://github.com/a/b/blob/main/CONTRIBUTING.md'}}});
+      if(url.includes('/timeline'))return reply([]);
+      if(++lookup===3)return new Promise(resolve=>{finish=resolve;});
+      return reply(raw(1,lookup>3?{assignees:[{login:'other'}]}:{}));
+    },storedIssues());
+    await e.saved.click();watchOf(e).click();await e.issues.button(/Check issue/).click();
+    assert.match(e.plan.text,/Download checklist/);e.close.click();
+    const poll=e.checkChanges.click(),review=e.issues.button(/Review check/).click();
+    assert.doesNotMatch(e.plan.text,/Download checklist/);
+    finish(failure?reply({},429):reply(raw(1,{assignees:[{login:'other'}]})));
+    await Promise.all([poll,review]);
+    assert.doesNotMatch(e.plan.text,/Download checklist/);
+    if(failure){
+      assert.equal(lookup,3);assert.match(e.plan.text,/rate-limited/);
+      assert.match(e.alertSummary.text,/Alerts stopped/);assert.equal(e.timers.size,0);
+    }else{
+      assert.match(e.plan.text,/Assigned to @other/);assert.equal(lookup,4);
+    }
+  }
+});
+test('a pending alert is not a suggested alternative and cannot replace a different report',async()=>{
+  let finish,lookups=0;
+  const e=setup(url=>{
+    if(url.endsWith('/repos/a/b'))return repoReply();
+    if(url.includes('/community'))return reply({files:{contributing:{html_url:'https://github.com/a/b/blob/main/CONTRIBUTING.md'}}});
+    if(url.includes('/timeline'))return reply([]);
+    const n=Number(url.split('/').pop());
+    if(n===1 && ++lookups===2)return new Promise(resolve=>{finish=resolve;});
+    return reply(raw(n));
+  },storedIssues(2));
+  await e.saved.click();watchOf(e).click();const poll=e.checkChanges.click();
+  const inspect=n=>e.issues.flat.find(x=>x.dataset.issueKey==='a/b#'+n).click();
+  const first=inspect(1);e.close.click();await inspect(2);
+  assert.match(e.plan.text,/Fix bug 2/);assert.doesNotMatch(e.plan.text,/Check another/);
+  finish(reply(raw(1,{state:'closed'})));await Promise.all([first,poll]);
+  assert.equal(lookups,2);assert.match(e.plan.text,/Fix bug 2/);assert.match(e.issues.text,/Closed/);
+});
+test('an alert that already started keeps its result without interrupting a share dialog',async()=>{
+  let finish,calls=0;
+  const e=setup(()=>++calls===2?new Promise(resolve=>{finish=resolve;}):reply(raw()),storedIssues());
+  await e.saved.click();watchOf(e).click();const poll=e.checkChanges.click();
+  e.tools.button(/Share issues/).click();
+  const box=e.plan.flat.find(n=>n.type==='checkbox');box.checked=true;box.onchange();
+  finish(reply(raw(1,{state:'closed'})));await poll;
+  assert.match(e.plan.text,/1 of 8 selected/);assert(e.modal.open);
+  assert.match(e.issues.text,/Closed/);assert.match(e.alertSummary.text,/1 issue changed/);
+});
 test('unsaving, refreshing or leaving Saved cancels a pending alert without reviving an issue',async()=>{
   for(const cancel of [e=>e.issues.flat.find(n=>n.className==='bookmark').click(),e=>e.startOver.click(),e=>e.tools.button(/Refresh/).click()]){
     let finish,calls=0;

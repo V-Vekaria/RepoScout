@@ -510,7 +510,7 @@ function scheduleAlerts(){
   if(watching.size && !watchRequest)watchTimer=setTimeout(checkChanges,watchInterval);
 }
 function stopAlerts(reason=''){
-  clearTimeout(watchTimer);watchRequest?.abort();watchRequest=null;
+  clearTimeout(watchTimer);watchRequest?.controller.abort();watchRequest=null;
   watching.clear();updateAlerts(reason);
 }
 function watchLabel(node){
@@ -546,13 +546,16 @@ async function checkChanges(){
   clearTimeout(watchTimer);
   if(document.hidden || modal.open || busy){scheduleAlerts();return;}
   const batch=issues.filter(i=>watching.has(i.key));
-  const task=watchRequest=new AbortController();
+  const task=new AbortController();
   $('checkChanges').disabled=true;
-  const results=await pool(batch,x=>api.one(x.repo,x.number,task.signal));
+  const pending=pool(batch,x=>api.one(x.repo,x.number,task.signal));
+  watchRequest={controller:task,batch,pending};
+  const results=await pending;
   if(task.signal.aborted)return;
   watchRequest=null;
   $('checkChanges').disabled=false;
-  if(document.hidden || modal.open || busy){scheduleAlerts();return;}
+  // A dialog can open after the requests start. Keep the response for
+  // each still-watched issue unless a newer check has replaced it.
   let failure='',count=0;
   for(const [i,result] of results.entries()){
     const before=batch[i], index=issues.indexOf(before);
@@ -817,8 +820,11 @@ for(const id of ['sort','unassigned','starter','hideBlocked','unknown'])$(id).on
 $('query').oninput=render;
 
 
+function pendingAlertIndex(key){
+  return watchRequest?.batch.findIndex(x=>x.key===key)??-1;
+}
 function alternative(item) {
-  const next=visible.find(x=>x.key!==item.key && !stateFor(x).stop && x.state==='open');
+  const next=visible.find(x=>x.key!==item.key && pendingAlertIndex(x.key)<0 && !stateFor(x).stop && x.state==='open');
   return next ? button('Check another · '+(next.repo===item.repo?'':next.repo+' ')+'#'+next.number,()=>inspect(next)) :
     button('Find another project',()=>openModal('discover','Find a project'));
 }
@@ -833,12 +839,20 @@ async function inspect(item, force=false) {
   if(item.sample){
     showPlan(core.profileFit(item,profile),rules.assess(item));return;
   }
-  if(!force && decisions.has(item.key) && Date.now()-decisions.get(item.key).checked<30000){
-    const current=issues.find(i=>i.key===item.key);
-    if(current){showPlan(core.profileFit(current,profile),decisions.get(item.key));return;}
-  }
-  const plan=$('plan');plan.append(el('p','tip','Checking the issue, discussion, pull requests, repository status and project guide…'));
+  const plan=$('plan');
   try{
+    const index=pendingAlertIndex(item.key);
+    if(index>=0){
+      plan.append(el('p','tip','Checking for changes to this saved issue…'));
+      const result=(await watchRequest.pending)[index];
+      if(task.signal.aborted||selected!==item.key||dialogMode!=='issue')return;
+      if(!result.ok)throw result.error;
+    }
+    if(!force && decisions.has(item.key) && Date.now()-decisions.get(item.key).checked<30000){
+      const current=issues.find(i=>i.key===item.key);
+      if(current){showPlan(core.profileFit(current,profile),decisions.get(item.key));return;}
+    }
+    plan.replaceChildren(el('p','tip','Checking the issue, discussion, pull requests, repository status and project guide…'));
     const {item:latest,decision}=await api.check(item.repo,item.number,task.signal,force||rechecks.has(item.key));
     if(task.signal.aborted||selected!==item.key||dialogMode!=='issue')return;
     const previous=issues.find(x=>x.key===latest.key);
