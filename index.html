@@ -341,7 +341,7 @@ dialog .close {flex-shrink:0}
           <fieldset class="checks"><legend>Issue status</legend>
             <label><input id="unassigned" type="checkbox" checked> Unassigned only</label>
             <label><input id="starter" type="checkbox"> Starter / help labels</label>
-            <label><input id="hideBlocked" type="checkbox" checked> Hide blocked / in progress</label>
+            <label><input id="hideBlocked" type="checkbox" checked> Hide blocked issues, work in progress and dashboards</label>
           </fieldset>
           <p class="sub">Profile changes apply here instantly and stay in this browser.</p>
         </div>
@@ -455,6 +455,13 @@ function issueList(text) {
   if(unique(result).length!==result.length)throw Error('Duplicate issue.');
   return result;
 }
+// A dashboard title alone could describe a real feature request. Require
+// the corresponding inventory introduction before excluding its contents.
+function isTrackingDashboard(title,body) {
+  const name=fold(title), intro=body.slice(0,500).trim();
+  return (name==='dependency dashboard' && /^This issue lists Renovate updates and detected dependencies\b/i.test(intro)) ||
+    (name==='pull request dashboard' && /^(?:>\s*\[!NOTE\]\s*)?>?\s*Open non-draft PRs grouped by who is expected to act next\b/i.test(intro));
+}
 function normalize(raw, now = Date.now(), repo = '', includeClosed = false) {
   if (!Array.isArray(raw)) throw Error('GitHub returned an unexpected issue list.');
   return raw.filter(x => x && !x.pull_request && Number.isSafeInteger(x.number) && x.number > 0 &&
@@ -468,10 +475,11 @@ function normalize(raw, now = Date.now(), repo = '', includeClosed = false) {
     const starter = label(/\b(good first issue|beginner|first timers?|easy|newcomer)\b/);
     const help = label(/\b(help wanted|up for grabs|contributions? welcome|ready for contribution)\b/);
     const progress = /^\s*\[wip\]/i.test(x.title || '') || label(/\b(in progress|in review|wip|claimed|work in progress|pr pending)\b/);
-    const blocked = !!x.locked || progress || names.includes('triage needed') ||
+    const body = String(x.body || ''), title = String(x.title || 'Untitled');
+    const dashboard = isTrackingDashboard(title,body);
+    const blocked = !!x.locked || progress || dashboard || names.includes('triage needed') ||
       label(/\b(blocked|duplicate|wontfix|won.t fix|needs? triage|awaiting triage|pending triage|invalid|on hold|needs? decision|not planned)\b/);
     const docs = label(/\bdocs?\b|\bdocumentation\b/);
-    const body = String(x.body || ''), title = String(x.title || 'Untitled');
     const reasons = [], points = [];
     const add = (value, why) => { reasons.push(why); points.push({value, why}); };
     if (starter) add(4, 'Starter-friendly label');
@@ -481,12 +489,12 @@ function normalize(raw, now = Date.now(), repo = '', includeClosed = false) {
     if (age !== null && age <= 30) add(1, 'Updated within 30 days');
     if (age !== null && age > 90) add(-2, 'No update for over 90 days');
     if (body.trim().length < 80) add(-1, 'Limited description');
-    if (blocked) add(-6, 'Blocked, in progress or awaiting triage');
+    if (blocked) add(-6, dashboard?'Tracking dashboard':'Blocked, in progress or awaiting triage');
     const score = points.reduce((s,p) => s+p.value,0);
     const item = { repo, number:x.number, key:repo.toLowerCase() + '#' + x.number, state:x.state,
       title, labels, assignees, updated,
       hasMilestone:x.milestone===null ? false : Number.isSafeInteger(x.milestone?.number)&&x.milestone.number>0 ? true : null,
-      fetched:now, age, starter, help, progress, blocked, docs, score,
+      fetched:now, age, starter, help, progress, blocked, dashboard, docs, score,
       reasons, points, body, comments:Number(x.comments)||0, locked:!!x.locked, author:x.user?.login || '' };
     item.evidence = evidence(item);
     item.level = issueLevel(item);
@@ -495,7 +503,7 @@ function normalize(raw, now = Date.now(), repo = '', includeClosed = false) {
 }
 
 const LEVELS=['any','beginner','intermediate','advanced'];
-const INTERESTS={frontend:['frontend','front end','ui','ux','css','html','react','vue','angular','next.js','tailwind','component library','svelte','accessibility','web interface','user interface'],backend:['backend','back end','api','database','server','postgres','mysql','mongodb','kafka','replication','authentication','rest api','graphql','postgresql','server-side','express.js','django','fastapi'],documentation:['documentation','docs','readme','tutorial','guide'],testing:['test','tests','testing','unit test','integration test','test coverage','test suite'],ai:['ai','ml','machine learning','llm','large language model','neural network','machine-learning','llms','inference','embedding','model training'],devops:['devops','ci','cd','docker','kubernetes','deployment','github actions','build pipeline','terraform'],design:['visual design','ux','ui','accessibility','layout','typography','figma','visual design']};
+const INTERESTS={frontend:['frontend','front end','ui','ux','css','html','react','vue','angular','next.js','tailwind','component library','svelte','accessibility','web interface','user interface'],backend:['backend','back end','api','database','server','postgres','mysql','mongodb','kafka','replication','authentication','rest api','graphql','postgresql','server-side','express.js','django','fastapi'],documentation:['documentation','docs','readme','tutorial','guide'],testing:['test','tests','testing','unit test','integration test','test coverage','test suite'],ai:['ai','ml','machine learning','llm','large language model','neural network','machine-learning','llms','inference','embedding','model training'],devops:['devops','ci','cd','docker','kubernetes','deployment','github actions','build pipeline','terraform'],design:['visual design','ux','ui','accessibility','layout','typography','figma']};
 const SKILL_ALIASES={js:['javascript','js','.js'],javascript:['javascript','js','.js'],ts:['typescript','ts','.ts'],typescript:['typescript','ts','.ts'],python:['python','.py'],py:['python','.py'],react:['react','reactjs','react.js'],node:['node.js','nodejs','node js'], 'node.js':['node.js','nodejs','node js'],golang:['golang','.go','go language','go module','go test','go code','go driver'],go:['golang','.go','go language','go module','go test','go code','go driver'],sql:['sql','postgresql','mysql','sqlite','sql server'],postgres:['postgres','postgresql'],postgresql:['postgres','postgresql'],'c++':['c++','cpp','.cpp'],'c#':['c#','csharp','.cs'],'.net':['.net','dotnet'],rust:['rust','.rs'],java:['java','.java'],html:['html','.html'],css:['css','.css']};
 
 // Alias pairs such as JS and JavaScript should only score once.
@@ -528,6 +536,7 @@ function issueLevel(issue) {
 
 // Never treat reproduction snippets, negative scope or form boilerplate as requirements.
 function evidence(issue) {
+  if(issue.dashboard)return [];
   const rows = [{source:'Title', text:issue.title}, ...issue.labels.map(text=>({source:'Label',text}))];
   const ignored = /^(?:out of scope|non goals?|explicit exclusions?|not in scope|what not to do|pre submission|checklist|before submitting|submission check|pre flight|contribution guidelines?|affected ai provider|browser (?:and|&) operating system|environment|steps? to reproduce|reproduction|how to reproduce|examples?|sample (?:input|output|code)|screenshots?|logs?|additional (?:context|information)|code of conduct|project version|extension or project version)\b/;
   let fence = '', skipDepth = 0, section = 'Description';
@@ -614,7 +623,9 @@ function profileFit(issue, rawProfile) {
     adjustment += bonus;
     profileReasons.push('Skill mentions: '+matched.join(', ')+' (+'+bonus+')');
   } else if (p.skills.length) profileReasons.push('No matching skill mentions');
-  const interestHit = p.interest !== 'any' ? findSignal(rows, INTERESTS[p.interest]) : null;
+  // An exact interest label is evidence even if the word is ambiguous in
+  // prose, for example "design" versus "design a database".
+  const interestHit = p.interest !== 'any' ? findSignal(rows, INTERESTS[p.interest],p.interest) : null;
   if (p.interest !== 'any') {
     if (interestHit) {
       adjustment += 4;
@@ -873,6 +884,8 @@ function assess(x, data) {
   if (x.state!=='open') return report('closed','Closed','GitHub lists this issue as closed.',alternative,'bad');
   if (x.assignees.length) return report('assigned','Assigned','Assigned to '+x.assignees.map(a=>'@'+a).join(', ')+'.',alternative,'bad');
   if (x.locked) return report('locked','Locked','The conversation is locked.',alternative,'bad');
+  if (x.dashboard)
+    return report('dashboard','Tracking dashboard','This issue collects updates across multiple items.','Choose an individual issue and check its current status before requesting work.');
   if (restrictsWork(commentLines(x.title+'\n'+x.body,true)) || related.restriction)
     return report('restricted','Do not claim','The issue or a maintainer explicitly restricts assignment or work.','Read the instruction in context and look for a separate task.','bad');
   if (x.progress)

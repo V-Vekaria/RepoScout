@@ -117,6 +117,47 @@ test('interest evidence excludes examples, template fields, quotes, out of scope
   assert.equal(core.profileFit(issue({body:'I removed all API keys'}),{interest:'backend'}).profileScore,0);
   assert.equal(core.profileFit(issue({body:'Avoid React. No CSS changes'}),{interest:'frontend'}).profileScore,0);
 });
+test('design interest recognises an explicit label without confusing database design with UI work',()=>{
+  const task=issue({title:'Improve the weekly digest',labels:['Design'],body:'Simplify the summary.'});
+  const fit=core.profileFit(task,{interest:'design'});
+  assert.equal(fit.profileScore,4);assert(fit.exactMatch);
+  assert.deepEqual(fit.proofs.map(p=>[p.source,p.text]),[['Label','Design']]);
+  assert.equal(core.filterIssues([task],{profile:{interest:'design'},exact:true}).length,1);
+  const schema=issue({title:'Design a new schema',labels:['database design'],body:'Improve database design.'});
+  assert.equal(core.profileFit(schema,{interest:'design'}).profileScore,0);
+  assert.equal(core.profileFit(schema,{interest:'backend'}).profileScore,4);
+});
+test('automated tracking inventories cannot suggest skills, a direct task or an assignment draft',()=>{
+  for(const [title,body] of [
+    ['Dependency Dashboard','This issue lists Renovate updates and detected dependencies.\n## Detected Dependencies\n- @sample-ui/react-dialog\n- testing\n- docs\n- docker\n- database'],
+    ['Pull Request Dashboard','> Open non-draft PRs grouped by who is expected to act next.\n\n| AI | deployment | API | React |']
+  ]){
+    const x=issue({title,body,labels:['dashboard']},'a/b');
+    assert.equal(core.filterIssues([x]).length,0);
+    assert.equal(core.filterIssues([x],{hideBlocked:false}).length,1);
+    for(const interest of ['design','frontend','backend','documentation','testing','devops','ai']){
+      const fit=core.profileFit(x,{interest,skills:'React, Docker'});
+      assert.equal(fit.profileScore,0);assert(!fit.exactMatch);
+    }
+    for(const data of [undefined,full]){
+      const d=rules.assess(x,data);
+      assert.equal(d.code,'dashboard');assert(d.stop);assert(!d.draft);
+      assert.doesNotMatch(core.checklist(x,x.repo,d),/Suggested comment|## Implementation/);
+    }
+  }
+});
+test('a dashboard name, a package reference or a quote by itself cannot hide a real task',()=>{
+  for(const [title,body] of [
+    ['Dependency Dashboard','Improve the React layout.'],
+    ['Pull Request Dashboard','Adjust keyboard navigation in the UI.'],
+    ['Fix the import','This issue lists Renovate updates and detected dependencies. Fix the React parser.']
+  ]){
+    const x=issue({title,body,labels:['dashboard']},'a/b');
+    assert.equal(core.filterIssues([x]).length,1);
+    assert.equal(rules.assess(x).code,'preview');
+    assert(core.profileFit(x,{interest:'frontend'}).exactMatch);
+  }
+});
 test('skill evidence captures the cited section after an excluded section',()=>{
   const x=issue({body:'## Out of scope\nAPI\n## Required skills\nBuild the UI with React and C++'});
   const fit=core.profileFit(x,{skills:['python','C++'],interest:'frontend'});

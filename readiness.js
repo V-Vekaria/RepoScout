@@ -186,6 +186,8 @@ function assess(x, data) {
   if (x.state!=='open') return report('closed','Closed','GitHub lists this issue as closed.',alternative,'bad');
   if (x.assignees.length) return report('assigned','Assigned','Assigned to '+x.assignees.map(a=>'@'+a).join(', ')+'.',alternative,'bad');
   if (x.locked) return report('locked','Locked','The conversation is locked.',alternative,'bad');
+  if (x.dashboard)
+    return report('dashboard','Tracking dashboard','This issue collects updates across multiple items.','Choose an individual issue and check its current status before requesting work.');
   if (restrictsWork(commentLines(x.title+'\n'+x.body,true)) || related.restriction)
     return report('restricted','Do not claim','The issue or a maintainer explicitly restricts assignment or work.','Read the instruction in context and look for a separate task.','bad');
   if (x.progress)

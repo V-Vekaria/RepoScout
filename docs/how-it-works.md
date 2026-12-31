@@ -55,7 +55,9 @@ Repository mode requests the most recently updated open items, up to 100 per pag
 
 Discovery uses [GitHub issue search](https://docs.github.com/en/search-github/searching-on-github/searching-issues-and-pull-requests) for open, unassigned issues in non-archived projects. It excludes linked PRs using GitHub’s search qualifier and looks for at least one of the label variants in [github.js](../github.js), such as good first issue, help wanted and contribution welcome. It has no star threshold. A cross-reference can still surface during the detailed check. Discovery and comparison group results by repository and initially show up to three issues per group. **Load more** requests additional pages when available.
 
-By default, search hides assigned issues and ones marked blocked or in progress. Saved and shared issues show those changes. **Unassigned only** keeps open issues without an assignee. Text search covers title, description, labels, number and repository name. Eligibility filters run before scoring. With Best fit, visible candidates with a known stop condition move below the other candidates. Recently updated ignores points for ordering.
+By default, search hides assigned issues and ones marked blocked or in progress. It also hides recognised dependency and pull request dashboards. Both the title and the opening text must match a known inventory format. Package names and PR titles in these lists do not count as skills. Saved and shared issues keep these records visible for review.
+
+**Unassigned only** keeps open issues without an assignee. Text search covers title, description, labels, number and repository name. Eligibility filters run before scoring. With Best fit, visible candidates with a known stop condition move below the other candidates. Recently updated ignores points for ordering.
 
 | Signal | Points |
 | --- | ---: |
@@ -71,7 +73,7 @@ By default, search hides assigned issues and ones marked blocked or in progress.
 | Each matched skill, up to three | +3 |
 | Matching interest | +4 |
 
-Explicit experience labels such as Medium take precedence over general starter labels. Unspecified difficulty contributes zero. Skill and interest detection prioritises task titles, labels and requirements, then considers descriptions. It skips common forms, quoted text, fenced examples, link destinations and excluded sections. The [evidence rules](../core.js) are English heuristics. Unusual label names, sarcasm, negation and unrelated mentions can still mislead them.
+Explicit experience labels such as Medium take precedence over general starter labels. Unspecified difficulty contributes zero. Skill and interest detection prioritises task titles, labels and requirements, then considers descriptions. An exact **design** label counts as design evidence. A phrase like “design a database” alone does not. Matching skips common forms, quoted text, fenced examples, link destinations and excluded sections. The [evidence rules](../core.js) are English heuristics. Unusual label names, sarcasm, negation and unrelated mentions can still mislead them.
 
 ## Checks and their limits
 

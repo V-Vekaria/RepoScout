@@ -220,6 +220,25 @@ test('revealing a triage hold clears the filter notice and keeps the search warn
   assert.doesNotMatch(e.notice.textContent,/outside your current filters/);
   assert.match(e.notice.textContent,/partial search/);
 });
+test('a shared design task matches by label while the tracking dashboard stays reviewable',async()=>{
+  const task=raw(1,{title:'Improve the weekly digest',body:'Simplify the summary.',labels:['design']});
+  const tracking=raw(2,{title:'Dependency Dashboard',body:'This issue lists Renovate updates and detected dependencies.\n- @sample-ui/react-dialog'});
+  const e=setup(url=>{
+    if(url.endsWith('/repos/a/b'))return repoReply();
+    if(url.includes('/community'))return reply({files:{contributing:{html_url:'https://github.com/a/b/blob/main/CONTRIBUTING.md'}}});
+    if(url.includes('/timeline'))return reply([]);
+    return reply(url.endsWith('/1')?task:tracking);
+  },new Map(),'#issues=a%2Fb%231%2Ca%2Fb%232');
+  await e.plan.button(/Load shared issues/).click();
+  e.set('interest','design');e.strict.click();
+  assert.equal(e.results.textContent,'Profile matches · 1 of 2');
+  assert.match(e.issues.text,/Improve the weekly digest/);assert.doesNotMatch(e.issues.text,/Dashboard/);
+  await e.issues.button(/Check issue/).click();
+  assert.doesNotMatch(e.plan.text,/Check another/);e.close.click();
+  e.ranked.click();await e.issues.flat.find(n=>n.dataset.issueKey==='a/b#2').click();
+  assert.match(e.plan.text,/Tracking dashboard/);assert.match(e.plan.text,/Download report/);
+  assert.doesNotMatch(e.plan.text,/Download checklist|Suggested comment/);
+});
 test('an older response cannot replace the active project',async()=>{
   let release;const slow=new Promise(resolve=>{release=resolve;});
   const e=setup(url=>url.includes('old/')?slow:reply([raw(8)]));
