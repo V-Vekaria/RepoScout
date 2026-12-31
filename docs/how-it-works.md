@@ -93,7 +93,9 @@ The code compares reviewed guide file revisions before using project-specific as
 
 A **possible claim** is a reason to check the discussion. It is not an assignment. RepoScout looks for self-assignment commands on their own line, explicit requests and statements about work or a prepared patch. It ignores common code examples and quotes. A withdrawal, unassignment event or named expiration clears only the relevant person's earlier request. Check the source comment before deciding whether to move on. The parser can miss expressions in other languages or mistake discussion for intent.
 
-An update such as “I can’t work on this until Friday” keeps the earlier claim visible. An explicit withdrawal such as “Please unassign me” can still clear it. Direct requests in the issue or from maintainers to leave a task unassigned take precedence. A `triage-needed` label also puts work on hold. An `automated-triage` label alone does not.
+An update such as “I can’t work on this until Friday” keeps the earlier claim visible. So does a conditional request such as “Please unassign me if I miss the deadline”. A direct “Please unassign me” can clear that person’s earlier claim. When another contributor has already posted one of RepoScout’s suggested comments, the check flags their interest and omits a duplicate draft. Missing comment text or author information prevents a positive recommendation.
+
+Direct requests in the issue or from maintainers to leave a task unassigned take precedence. A `triage-needed` label also puts work on hold. An `automated-triage` label alone does not.
 
 For other projects, inspect the linked contribution guide manually. RepoScout does not know your identity, assignment quota or eligibility. Some PRs and claims have no visible reference in the issue timeline. A reference may cover only part of a task. Confirm scope with the maintainer.
 

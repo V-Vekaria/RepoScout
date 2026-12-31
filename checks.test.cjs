@@ -370,6 +370,83 @@ test('rate limits, missing resources, wrong issue IDs, PRs and network failures 
 });
 
 const claimReport=(events,changes={})=>rules.assess(issue(changes),{...full,events});
+test('every live suggested comment prevents a duplicate draft when it appears in the discussion',()=>{
+  const covered=[];
+  for(const [repo,rule] of Object.entries({...rules.RULES,'example/project':{}})){
+    const item=issue({user:{login:repo.split('/')[0]},milestone:{number:3},labels:rule.label?[rule.label]:[]},repo);
+    const context={...full,guide:{sha:rule.sha,url:'https://github.com/'+repo+'/blob/main/CONTRIBUTING.md'}};
+    const initial=rules.assess(item,context);
+    if(!initial.draft)continue;
+    covered.push(repo);
+    const evidence='https://github.com/'+repo+'/issues/25#issuecomment-123';
+    const posted=comment('dev',initial.draft,{html_url:evidence});
+    const check=events=>rules.assess(item,{...context,events});
+    const d=check([posted]);
+    assert.equal(d.code,'claim',repo);assert(d.stop&&!d.draft);
+    assert(d.links.some(link=>link.url===evidence));
+    assert.doesNotMatch(core.checklist(item,repo,d),/Suggested comment|## Implementation|After approval/);
+    assert.equal(check([posted,comment('dev','/unclaim')]).code,initial.code);
+    assert.equal(check([comment('dev','> '+initial.draft)]).code,initial.code);
+  }
+  assert(covered.includes('example/project')&&covered.includes('open-telemetry/opentelemetry-ecosystem-explorer'));
+});
+test('direct assignment requests and work already started are distinguished from examples and other tasks',()=>{
+  for(const body of ['Could I be assigned to this issue?', 'Can I request assignment?',
+    'I would like to request assignment for this task.', 'May I please be assigned this one?',
+    'I’ve started work on this.', 'I’m interested in helping with this issue.',
+    'I have picked this up.', 'I’m already working on a fix for this issue.',
+    'Can I pick this up?', 'I can pick this up.', 'Could someone assign this one to me?',
+    'Could I have this issue assigned to me?', 'Hi team\nCan I request assignment?',
+    'I’ve already opened a PR for this issue.', 'I’m happy to work on this.']){
+    assert.equal(claimReport([comment('dev',body)]).code,'claim',body);
+  }
+  for(const body of ['Can I request assignment for another issue?', 'Could I be assigned to the design team?',
+    'I’m interested in helping with this event.', 'Can I request assignment after my other issue closes?',
+    'If I have picked this up, what should I do?', 'I have picked this up from the documentation.',
+    'I’m already working on a fix for another issue.', 'I’ve started work on this other project.',
+    'Example: “Can I request assignment?”','Could I be assigned to #123?',
+    'Can I work on this other project?', 'I can pick this up from the logs.',
+    'Can I pick this up at the office?', 'Could I have a reviewer assigned to me?',
+    'I’ve opened a PR for another project.', 'I’m happy to work on this documentation for another team.']){
+    assert.equal(claimReport([comment('dev',body)]).code,'request',body);
+  }
+});
+test('conditional or unrelated unassignment requests preserve the original evidence',()=>{
+  const prior=comment('dev','/claim');
+  for(const body of ['Please unassign me if I miss the deadline.', 'If the tests fail, please unassign me.',
+    'Please unassign me\nif someone else wants this.', 'Please unassign me when my PR is merged.',
+    'Please unassign me from the other issue.', 'Please unassign me from #123.',
+    'Please unassign me from this issue only if I stop responding.',
+    'I withdraw my claim once someone else takes over.', 'I withdraw my claim on that task.',
+    'The example says “please unassign me”.', 'Until the build passes, I cannot work on this.',
+    'If the API changes, I will be unable to finish.','If nobody responds, I give up this issue.']){
+    const followup=comment('dev',body,{html_url:prior.html_url+'2'});
+    assert.deepEqual(rules.history([prior,followup]).claims,[prior],body);
+    assert.equal(claimReport([prior,followup]).draft,'',body);
+  }
+});
+test('direct releases clear only the author and a later request still counts',()=>{
+  const a=comment('dev','/assign'),b=comment('second','/claim');
+  for(const body of ['Please unassign me from this issue.', 'Could you please unassign me?',
+    'I withdraw my claim.', 'I’m withdrawing my claim on this.', 'I can’t continue working on this issue anymore.',
+    'Sorry, I can no longer work on this.', 'Please unassign me, thanks!', 'I give up my claim on this issue.',
+    "I'm sorry, please unassign me.", "I can't work on this anymore, please unassign me.",
+    'I will not be able to work on this issue.','Please unassign me so someone else can take it.']){
+    const release=comment('DEV',body);
+    assert.deepEqual(rules.history([a,b,release]).claims,[b],body);
+    assert.equal(claimReport([a,release,comment('dev','Can I request assignment?')]).code,'claim',body);
+  }
+});
+test('a missing author or unreadable comment cannot produce a positive assignment recommendation',async()=>{
+  for(const event of [comment('dev',null),comment('dev','/claim',{user:null}),null,{event:'commented',user:{}}]){
+    const api=statusClient(()=>reply(metadata),{thread:reply([event]),item:{...raw,comments:1}});
+    const {decision:d}=await api.check(known,25);
+    assert.equal(d.code,'partial');assert(d.stop&&!d.draft);assert.match(d.problems.join(' '),/discussion/);
+  }
+  const thread=reply([null,comment('dev','/claim')]);
+  const {decision:d}=await statusClient(()=>reply(metadata),{thread}).check(known,25);
+  assert.equal(d.code,'claim');assert(d.stop&&!d.draft);assert.match(d.problems.join(' '),/discussion/);
+});
 test('all six reported claim phrasings stop a conflicting request and link the evidence',()=>{
   for(const body of ['/assign','/claim','I am working on this','I have a patch ready and will open a PR tonight.',
     'I can take this one.','I’m already fixing this.']){

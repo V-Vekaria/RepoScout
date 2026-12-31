@@ -419,6 +419,29 @@ test('the packaged app suppresses a conflicting draft and links the right claim'
   await e.plan.button(/Copy Markdown/).click();assert(e.copied.includes(target));
   assert.match(e.copied,/Pause here/);assert.doesNotMatch(e.copied,/Suggested comment/);
 });
+test('a shared issue suppresses the same assignment request until its author withdraws',async()=>{
+  const repo='open-telemetry/opentelemetry-ecosystem-explorer',url='https://github.com/'+repo;
+  const sha=require('./readiness.js').RULES[repo].sha;
+  const events=[];
+  const e=setup(path=>{
+    if(path.endsWith('/repos/'+repo))return repoReply(repo);
+    if(path.includes('/contents/'))return reply({sha,html_url:url+'/blob/main/CONTRIBUTING.md'});
+    if(path.includes('/timeline'))return reply(events);
+    return reply(raw(1,{labels:['contribution welcome'],comments:events.length}));
+  },new Map(),'#issues='+encodeURIComponent(repo+'#1'));
+  await e.plan.button(/Load shared issues/).click();
+  await e.issues.button(/Check issue/).click();await e.plan.button(/Copy Markdown/).click();
+  const draft=e.copied.split('\n').at(-1);assert.match(draft,/request assignment/);
+  const post=body=>events.push({event:'commented',user:{login:'developer'},body,
+    html_url:url+'/issues/1#issuecomment-'+(events.length+1)});
+  post(draft);post('Please unassign me if I miss the deadline.');
+  await e.plan.button(/Recheck now/).click();await e.plan.button(/Copy Markdown/).click();
+  assert.match(e.plan.text,/Possible claim/);assert(e.copied.includes(events[0].html_url));
+  assert.doesNotMatch(e.copied,/Suggested comment|After approval/);
+  post('Please unassign me from this issue.');
+  await e.plan.button(/Recheck now/).click();await e.plan.button(/Copy Markdown/).click();
+  assert(e.copied.endsWith(draft));assert.doesNotMatch(e.plan.text,/Possible claim/);
+});
 test('the packaged TypeScript report only offers a plan after a milestone is verified',async()=>{
   const rules=require('./readiness.js');
   let item=raw(1,{milestone:null});

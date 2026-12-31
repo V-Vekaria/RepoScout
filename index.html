@@ -749,14 +749,30 @@ function commentLines(markdown,keepInline=false) {
 }
 const selfClaim=/^(?:\/(?:assign|claim)(?: +@me)?|@zulipbot claim)[.!]?$/i;
 const selfRelease=/^(?:\/(?:unassign|unclaim)(?: +@me)?|@zulipbot abandon)[.!]?$/i;
-const explicitRelease=/\b(?:please unassign me|i (?:withdraw|give up) my claim)\b/i;
-// A contributor who is unavailable today may still own the work. Only infer a
-// withdrawal from a complete statement, without a time limit or plan to return.
-const withdrawal=/\bi(?:(?:'m| am) (?:no longer working on|stepping (?:away|down) from|unable to work on|giving up)| give up| (?:won't be able to|cannot|can't|can no longer) (?:take|work on|finish|continue with)) (?:it|this(?: issue| task)?|the issue)(?: anymore| any more)?[.!]*$/i;
+// Match the entire request. A condition or a reference to another issue
+// must not silently clear a contributor's earlier comment.
+const unassignMe=/^(?:(?:can|could|would) you (?:please )?|please )unassign me(?: from (?:it|this(?: issue| task)?|the issue))?(?: so someone else can take (?:it|this)|,? (?:please|thanks|thank you))?[!?.]*$/i;
+const releaseClaim=/^i(?:(?:'m| am) (?:withdrawing|giving up)| (?:withdraw|give up|release)) my claim(?: (?:on|for|to) (?:it|this(?: issue| task)?|the issue))?[.!]*$/i;
+const withdrawal=/^i(?:(?:'m| am) (?:no longer working on|stepping (?:away|down) from|unable to work on|giving up)| give up| (?:(?:won't|will not) be able to|cannot|can't|can no longer) (?:take|work on|finish|continue (?:with|working on))) (?:it|this(?: issue| task)?|the issue)(?: anymore| any more)?[.!]*$/i;
 const resumes=/\b(?:until|for now|right now|today|tonight|temporarily|resume|return|be back|pick (?:this|it) (?:back )?up)\b/i;
-const requestAssignment=/\bassign (?:this (?:issue )?to )?me\b/i;
-const anotherTask=/\b(?:on|for|fixing|take|implementing) (?:some(?:thing)? else|another|a different|other|unrelated)\b/i;
+function releasesClaim(sentence,temporary){
+  const direct=sentence.replace(/^(?:(?:i'm |i am )?sorry|unfortunately|thanks|thank you),? /i,'');
+  if(unassignMe.test(direct)||releaseClaim.test(direct))return true;
+  const [reason,request,...more]=direct.split(/,\s+/);
+  if(request)return !more.length && withdrawal.test(reason) && unassignMe.test(request);
+  return !temporary && withdrawal.test(direct);
+}
+const requestAssignment=/\bassign (?:this (?:(?:one|issue|task) )?to )?me\b/i;
+const askForAssignment=/(?:^|, (?:and )?)(?:(?:can|could|may) i|i(?:'d| would) like to) (?:please )?(?:be assigned|request (?:an? )?assignment)(?: (?:(?:to|on|for) )?(?:it|this(?: one| issue| task)?|the issue))?[.?!]*$/i;
+const anotherTask=/\b(?:on|for|fixing|take|implementing) (?:some(?:thing)? else|another|a different|(?:this )?other|unrelated)\b/i;
 const workSignals=[
+  /\b(?:can|could|may) i have (?:this(?: issue| task)?|it) assigned to me[.!?]*$/i,
+  /\b(?:i(?:'ll| will| can|'d like to| would like to)|(?:can|could|may) i) pick (?:it|this(?: one| issue| task)?) up[.!?]*$/i,
+  /\bi(?:'m| am) happy to work on (?:it|this(?: issue| task)?)[.!]*$/i,
+  /\bi(?:'ve| have) (?:already )?(?:opened|submitted|raised) (?:a |the |my )?(?:pr|pull request) for (?:this(?: issue| task)?|it)[.!]*$/i,
+  /\bi(?:'m| am) interested in helping with (?:this (?:issue|task)|the issue|it)\b/i,
+  /\bi(?:'ve| have) (?:already )?(?:started work on (?:it|this(?: issue| task)?)|picked (?:this|it) up)[.!]*$/i,
+  /\bi(?:'m| am) (?:already |currently )?working on a fix for (?:this(?: issue| bug)?|it|the issue)\b/i,
   /\bi(?:'m| am|'ll| will|'d like to| would like to) (?:(?:currently|already|actively) )?work(?:ing)? on (?:the |fixing |implementing |resolving )/i,
   /\bi(?:'m| am) (?:already |currently |actively )?(?:working on|fixing|implementing|addressing|tackling) (?:this|it|the (?:issue|bug|fix|task|feature))\b/i,
   /\bi(?:'ve| have) (?:already )?started (?:working on|fixing|implementing) (?:this|it|the issue)\b/i,
@@ -768,14 +784,22 @@ const workSignals=[
 function claimAction(lines){
   let action=null;
   const temporary=resumes.test(lines.join(' '));
+  // GitHub comments may wrap mid-sentence, including just before "if".
+  // Preserve command lines as separate actions, in their original order.
+  const parts=[];
   for(const line of lines){
-    if(selfRelease.test(line)){action='release';continue;}
-    if(selfClaim.test(line)){action='claim';continue;}
-    for(const sentence of line.split(/(?<=[.!?;])\s+/)){
+    if(selfRelease.test(line)||selfClaim.test(line))parts.push({command:line});
+    else if(parts.at(-1)?.prose)parts.at(-1).prose.push(line);
+    else parts.push({prose:[line]});
+  }
+  for(const part of parts){
+    if(part.command){action=selfRelease.test(part.command)?'release':'claim';continue;}
+    for(const sentence of part.prose.join(' ').split(/(?<=[.!?;])\s+/)){
       if(anotherTask.test(sentence)||/\b(?:if|unless|suppose|for example|e\.g\.)\s+(?:i|you)\b/i.test(sentence))continue;
-      if(explicitRelease.test(sentence)||(!temporary&&withdrawal.test(sentence))){action='release';continue;}
+      if(releasesClaim(sentence,temporary)){action='release';continue;}
       if(/\b(?:do not|don't|never|not to|avoid)\s+assign\b/i.test(sentence))continue;
-      if(requestAssignment.test(sentence)||workSignals.some(re=>re.test(sentence)))action='claim';
+      const request=sentence.replace(/^(?:hi|hey|hello) (?:team|everyone|@[\w-]+),? /i,'');
+      if(requestAssignment.test(sentence)||askForAssignment.test(request)||workSignals.some(re=>re.test(sentence)))action='claim';
     }
   }
   return action;
@@ -1160,8 +1184,12 @@ function client(request = root.fetch.bind(root)) {
     ]);
     if (signal?.aborted) throw signal.reason;
     if (thread.status==='fulfilled' && Array.isArray(thread.value.data)) {
-      info.events=thread.value.data;
-      if (thread.value.link.includes('rel="next"') || info.events.length===100 ||
+      // A deleted author or missing body can hide a claim. Keep usable
+      // evidence for explicit stops while preventing a positive result.
+      const events=thread.value.data;
+      info.events=events.filter(e=>typeof e?.event==='string' &&
+        (e.event!=='commented' || (typeof e.body==='string' && typeof e.user?.login==='string' && e.user.login.trim())));
+      if (thread.value.link.includes('rel="next"') || events.length>=100 || info.events.length!==events.length ||
           info.events.filter(e=>e.event==='commented').length<item.comments)
         info.problems.push('Only part of this discussion was available.');
     } else info.problems.push('Timeline unavailable. '+(thread.reason?.message||''));

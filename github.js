@@ -135,8 +135,12 @@ function client(request = root.fetch.bind(root)) {
     ]);
     if (signal?.aborted) throw signal.reason;
     if (thread.status==='fulfilled' && Array.isArray(thread.value.data)) {
-      info.events=thread.value.data;
-      if (thread.value.link.includes('rel="next"') || info.events.length===100 ||
+      // A deleted author or missing body can hide a claim. Keep usable
+      // evidence for explicit stops while preventing a positive result.
+      const events=thread.value.data;
+      info.events=events.filter(e=>typeof e?.event==='string' &&
+        (e.event!=='commented' || (typeof e.body==='string' && typeof e.user?.login==='string' && e.user.login.trim())));
+      if (thread.value.link.includes('rel="next"') || events.length>=100 || info.events.length!==events.length ||
           info.events.filter(e=>e.event==='commented').length<item.comments)
         info.problems.push('Only part of this discussion was available.');
     } else info.problems.push('Timeline unavailable. '+(thread.reason?.message||''));
