@@ -55,7 +55,7 @@ Repository mode requests the most recently updated open items, up to 100 per pag
 
 Discovery uses [GitHub issue search](https://docs.github.com/en/search-github/searching-on-github/searching-issues-and-pull-requests) for open, unassigned issues in non-archived projects. It excludes linked PRs using GitHub’s search qualifier and looks for at least one of the label variants in [github.js](../github.js), such as good first issue, help wanted and contribution welcome. It has no star threshold. A cross-reference can still surface during the detailed check. Discovery and comparison group results by repository and initially show up to three issues per group. **Load more** requests additional pages when available.
 
-By default, search hides assigned issues and ones marked blocked or in progress. Saved issues show those changes. Text search covers title, description, labels, number and repository name. Eligibility filters run before scoring. With Best fit, visible candidates with a known stop condition move below the other candidates. Recently updated ignores points for ordering.
+By default, search hides assigned issues and ones marked blocked or in progress. Saved and shared issues show those changes. **Unassigned only** keeps open issues without an assignee. Text search covers title, description, labels, number and repository name. Eligibility filters run before scoring. With Best fit, visible candidates with a known stop condition move below the other candidates. Recently updated ignores points for ordering.
 
 | Signal | Points |
 | --- | ---: |
@@ -97,6 +97,12 @@ An update such as “I can’t work on this until Friday” keeps the earlier cl
 
 For other projects, inspect the linked contribution guide manually. RepoScout does not know your identity, assignment quota or eligibility. Some PRs and claims have no visible reference in the issue timeline. A reference may cover only part of a task. Confirm scope with the maintainer.
 
+## Organising a shortlist
+
+Use **Compare repos** to share whole projects. To suggest particular tasks, bookmark them and open **Saved → Share issues**. Select up to eight items. The picker includes all bookmarks, including ones outside your current filters. No items are selected by default. You can copy a link or a Markdown list of original GitHub URLs with a link back to RepoScout.
+
+Recipients see the exact repository names and issue numbers before any request. **Load shared issues** reads only those items. Closed, blocked and assigned issues stay visible by default. A failed lookup can be retried separately. Each recipient can check a task for claims and related pull requests, apply their own profile and save individual issues. Sharing a list never reserves work.
+
 ## Change alerts
 
 Open Saved and choose **Watch** on up to three individual issues. The selection lives in memory for this view. Each automatic check reads one [public issue](https://docs.github.com/en/rest/issues/issues#get-an-issue) per selection. The timer runs every 15 minutes and skips checks while the tab is hidden, a dialog is open or a list is loading. **Check now** lets you request a check immediately.
@@ -107,7 +113,7 @@ Changes to issue state, assignment, locking, labels, comment count or issue text
 
 ## Data boundaries
 
-Profile preferences and saved issue keys, titles and basic status stay in browser storage. A shared list contains only public repository names in its URL fragment. Opening it asks the recipient to review the names before calling GitHub. Sharing an exported report can reveal matched skills and selected preferences. Read it before forwarding.
+Profile preferences and saved issue keys, titles and basic status stay in browser storage. Shared list links include public repository names and, for issue lists, issue numbers in the URL fragment. Shortlists omit titles, rankings, filters, profile details and alert selections. An individual issue report can reveal matched skills and selected preferences. Read it before forwarding.
 
 Public lookups send repository paths, requested issue numbers, search qualifiers and any optional language directly to GitHub. The app omits credentials. [GitHub applies request limits](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api) to anonymous clients, including shared connections. The app shows a retry option when calls fail. Private repositories are unsupported. Profiles are local to a browser origin, so use separate browser profiles on a shared device.
 

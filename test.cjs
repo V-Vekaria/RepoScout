@@ -1,5 +1,13 @@
 const {test}=require('node:test');const assert=require('node:assert/strict');const c=require('./core.js');
 const today=Date.parse('2026-12-28T00:00:00Z');const base={number:1,state:'open',title:'Clarify docs',labels:[{name:'good first issue'}],assignees:[],updated_at:'2026-12-24T00:00:00Z',body:'A sufficiently detailed description of the issue, including information to reproduce the problem and the expected behaviour.'};
+test('shortlist accepts one to eight distinct, canonical issue IDs only',()=>{
+  assert.deepEqual(c.issueList('A/b#1,c/D#1'),['a/b#1','c/d#1']);
+  const eight=Array.from({length:8},(_,i)=>'owner/repo#'+(i+1)).join(',');
+  assert.equal(c.issueList(eight).length,8);
+  for(const text of [null,'',eight+',a/b#9','a/b#1,A/B#1','a/b','a/b#0','a/b#01','a/b#99999999999999999',
+    'a/b#1,',' a/b#1','a/b#1?user=v','a/..#1','a/b#1\n','a/b#1/c/d','a/b.git#1','https://github.com/a/b/issues/1',
+    'a/b#1,<img onerror=alert(1)>','a/b#1%2Cc/d#1','x'.repeat(4000)])assert.throws(()=>c.issueList(text),String(text));
+});
 test('normalizes GitHub links',()=>{assert.equal(c.parseRepo('https://github.com/datazip-inc/olake-go/'),'datazip-inc/olake-go');assert.equal(c.parseRepo('owner/repo.git'),'owner/repo');assert.throws(()=>c.parseRepo('https://example.com/repo'));});
 test('excludes PRs and closed issues',()=>assert.equal(c.normalize([base,{...base,number:2,pull_request:{}},{...base,number:3,state:'closed'}],today).length,1));
 test('scores starter issue and records reasons',()=>{let [x]=c.normalize([base],today);assert.equal(x.score,7);assert.equal(x.age,4);assert.ok(x.reasons.includes('Starter-friendly label'));});

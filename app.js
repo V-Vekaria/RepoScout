@@ -154,9 +154,11 @@ function applyProfile(reset=false) {
   if(profile.experience==='any')$('unknown').checked=false;
   if(mode!=='home')render();
 }
+// A specific issue can become unavailable after it was saved or shared.
+function specificIssues(){return mode==='saved'||mode==='shared';}
 function resetFilters() {
-  $('query').value=''; $('sort').value='fit'; $('unassigned').checked=mode!=='saved';
-  $('starter').checked=false;$('hideBlocked').checked=mode!=='saved'; $('unknown').checked=false;exact=false;
+  $('query').value=''; $('sort').value='fit'; $('unassigned').checked=!specificIssues();
+  $('starter').checked=false;$('hideBlocked').checked=!specificIssues(); $('unknown').checked=false;exact=false;
 }
 function openModal(kind,title) {
   clearSuggestions(true);
@@ -252,7 +254,8 @@ $('how').onclick=()=>{
     ['Explore or discover','Paste a public GitHub link, compare up to eight repositories, or search for unassigned issues with contribution labels. The demo works offline.'],
     ['Rank all or match only','Rank all scores every issue left by your filters. Matching only requires evidence for each selected field, including at least one listed skill. Unknown difficulty is optional. Best fit orders by score.'],
     ['Check before starting','Open an issue to check repository status, assignment, recent discussion, related pull requests and project rules. A fit score estimates relevance. It cannot confirm availability, difficulty or eligibility.'],
-    ['Privacy and limits','This browser stores your profile and saved issue titles. Public lookups go to GitHub. A shared link contains repository names only. No account, tokens, tracking or automated comments. GitHub limits requests and some histories may be incomplete.']
+    ['Share issues','Save public issues across projects. In Saved, choose Share issues and select up to eight. Recipients review the list and check current status with their own preferences.'],
+    ['Privacy and limits','This browser stores your profile and saved issue titles. Public lookups go to GitHub. List links contain repository names and, for issue lists, issue numbers. No account, tokens, tracking or automated comments. GitHub limits requests and some histories may be incomplete.']
   ])plan.append(el('h3','',title),el('p','',copy));
   plan.append(button('30-second tour',tour,'primary'),el('p'),link('Source code and scoring details',repoUrl('V-Vekaria/RepoScout')));
 };
@@ -376,8 +379,9 @@ function start(kind,repos=[],lang='',focus=null,refresh=false) {
   if(!refresh){resetFilters();expandedRepos.clear();}
   busy=false;listNotice='';hiddenCheck=null;$('workTitle').textContent={
     demo:'Sample project',replay:'Four-issue replay',saved:'Saved issues',repo:repos[0],compare:'Compare repos',
-    discover:lang?'Discover · '+lang:'Discover issues'
+    discover:lang?'Discover · '+lang:'Discover issues',shared:'Shared issues'
   }[mode];
+  if(mode==='shared')listNotice='This list can include closed or assigned issues. Check each issue for claims and project rules before starting.';
   $('welcome').hidden=true;$('workspace').hidden=false;
   $('rail').classList.remove('expanded');$('toggleFilters').textContent='Show filters';$('toggleFilters').setAttribute('aria-expanded','false');
   restoreFields();$('workTitle').focus({preventScroll:true});window.scrollTo(0,0);
@@ -387,6 +391,7 @@ function start(kind,repos=[],lang='',focus=null,refresh=false) {
     render();return;
   }
   const jobs=kind==='saved'?saved.map(s=>({...core.parseTarget(s.key),saved:s})):
+    kind==='shared'?repos.map(key=>({...core.parseTarget(key),shared:key})):
     kind==='discover'?[{discover:true,page:1}]:repos.map(repo=>({repo,page:1}));
   if(kind==='saved')pages=jobs.splice(savedPageSize);
   if(focus) {
@@ -402,7 +407,7 @@ async function loadBatch(jobs,id=epoch) {
   const signal=controller.signal;
   const result=await pool(jobs,async job=>{
     if(signal.aborted) throw Error('Cancelled.');
-    if(job.saved)return {items:[await api.one(job.repo,job.number,signal)],total:1};
+    if(job.saved||job.shared)return {items:[await api.one(job.repo,job.number,signal)],total:1};
     if(job.discover)return api.discover(language,job.page,signal);
     return api.list(job.repo,job.page,signal);
   });
@@ -429,6 +434,63 @@ async function loadBatch(jobs,id=epoch) {
 async function copyText(text,done) {
   try{await navigator.clipboard.writeText(text);toast(done);}
   catch{window.prompt('Copy this text',text);}
+}
+function shareIssues(){
+  openModal('how','Share saved issues');
+  const list=el('div','shortlist'),count=el('div','sub'),actions=el('div','actions');
+  count.setAttribute('role','status');
+  const picked=new Set(), choices=new Map();
+  function copy(markdown){
+    // A canonical order keeps the sender's ranking and bookmark order private.
+    const keys=core.issueList([...picked].sort().join(','));
+    const url=new URL(location.href);
+    url.search='';url.hash='issues='+encodeURIComponent(keys.join(','));
+    if(!markdown)return copyText(url.href,'Shortlist link copied.');
+    const links=keys.map(key=>'- <'+rules.issueUrl(core.parseTarget(key))+'>');
+    return copyText(['## Issue shortlist','Check availability and project rules before starting.','',...links,'',
+      '[Review in RepoScout]('+url.href+')'].join('\n'),'Shortlist copied as Markdown.');
+  }
+  const copyLink=button('Copy shortlist link',()=>copy(false),'primary');
+  const copyMarkdown=button('Copy Markdown',()=>copy(true));
+  function update(){
+    count.textContent=picked.size+' of '+core.shortlistLimit+' selected';
+    copyLink.disabled=copyMarkdown.disabled=!picked.size;
+    for(const box of choices.values())box.disabled=!box.checked && picked.size>=core.shortlistLimit;
+  }
+  for(const item of saved){
+    const key=item.key.toLowerCase();
+    if(choices.has(key))continue;
+    const row=el('label'),box=el('input'),text=el('span');
+    box.type='checkbox';choices.set(key,box);
+    box.onchange=()=>{
+      if(box.checked)picked.add(key);else picked.delete(key);
+      update();
+    };
+    const current=issues.find(x=>x.key===key);
+    text.append(el('strong','',key),el('span','sub',current?.title||item.title));
+    row.append(box,text);list.append(row);
+  }
+  update();actions.append(copyLink,copyMarkdown);
+  $('plan').append(el('p','','Choose up to eight bookmarks. Only the selected repository names and issue numbers are shared. Recipients check current status on GitHub.'),
+    list,count,actions);
+}
+function reviewIssues(){
+  let keys;
+  try{
+    if(location.hash.length>4096)throw Error('Link too long.');
+    keys=core.issueList(decodeURIComponent(location.hash.slice(8)));
+  }catch{
+    const error='Invalid shortlist link. Use one to eight distinct public issues.';
+    if(mode==='home'&&!modal.open){$('homeNote').hidden=true;message('status',error,true);}
+    else toast(error);
+    return;
+  }
+  openModal('how','Review shared issues');
+  const list=el('ul');
+  for(const key of keys)list.append(el('li','',key));
+  $('plan').append(el('p','','Loading sends these issue numbers and repository names to GitHub. Your profile and saved issues stay on this device.'),
+    list,el('p','sub','A shared issue can already be taken. Check the discussion and project rules before starting.'),
+    button('Load shared issues',()=>{closeModal();return start('shared',keys);},'primary'));
 }
 // Session only. Each selected issue costs one public request per interval.
 const watching=new Map();
@@ -578,7 +640,7 @@ function card(x,group=false) {
     mark.append(window.scoutIcon(marked?'filled':'bookmark'));n.append(mark);
     n.dataset.saved=String(marked);
   }
-  const name=(!group&&mode==='saved'?x.repo+' ':'')+'#'+x.number;
+  const name=(!group&&specificIssues()?x.repo+' ':'')+'#'+x.number;
   const age=x.age===null?'':x.age===0?'Updated today':'Updated '+x.age+'d ago';
   n.append(el('div','eyebrow',[name, !offline&&age, !x.assignees.length&&x.state!=='closed'&&'Unassigned'].filter(Boolean).join(' · ')),
     el('h3','',x.title),tagsFor(x,d));
@@ -619,6 +681,7 @@ function publishTools() {
   if(mode==='discover')tools.append(button('Edit search',()=>openModal('discover','Find a project')));
   if(mode==='repo')tools.append(link('View repository',repoUrl(targets[0]),'soft'));
   if(mode==='saved'&&!saved.length)return;
+  if(mode==='saved')tools.append(button('Share issues',shareIssues));
   const refresh=button('Refresh',()=>start(mode,targets,language,null,true));refresh.disabled=busy;
   tools.append(refresh);
 }
@@ -666,16 +729,17 @@ function render(){
   // Keep an explicit blocker below viable suggestions. It remains inspectable.
   if($('sort').value==='fit')visible.sort((a,b)=>Number(stateFor(a).stop)-Number(stateFor(b).stop));
   const left=issues.filter(x=>x.state==='open'&&!x.assignees.length).length;
-  const info=[issues.length+(mode==='saved'?' loaded':issues.length===1?' open issue':' open issues'),left+' unassigned',issues.filter(i=>i.starter||i.help).length+' starter / help'];
-  if(!demo && mode!=='saved')info.push(examined+(examined===1?' item examined':' items examined'));
+  const info=[issues.length+(specificIssues()?' loaded':issues.length===1?' open issue':' open issues'),left+' unassigned',issues.filter(i=>i.starter||i.help).length+' starter / help'];
+  if(!demo && !specificIssues())info.push(examined+(examined===1?' item examined':' items examined'));
   if(mode==='saved')info.unshift(saved.length+' saved');
+  if(mode==='shared')info.unshift(targets.length+' shared');
   if(mode==='compare')info.unshift(targets.length+(targets.length===1?' repository':' repositories'));
   $('summary').textContent=info.join(' · ');
   $('alertPanel').hidden=mode!=='saved'||!issues.length;
   publishTools();
   $('errors').replaceChildren();
   for(const fail of failures){
-    const warn=el('div','warning', (fail.job.saved?.title || fail.job.repo || 'Search')+' · '+fail.reason+' ');
+    const warn=el('div','warning', (fail.job.saved?.title || fail.job.shared || fail.job.repo || 'Search')+' · '+fail.reason+' ');
     const retry=button('Retry',()=>{failures=failures.filter(f=>f!==fail);return loadBatch([fail.job]);},'link');
     retry.disabled=busy;warn.append(retry);
     if(fail.job.saved)warn.append(button('Remove saved issue',()=>removeSaved(fail.job.saved.key),'link'));
@@ -760,13 +824,13 @@ async function inspect(item, force=false) {
     if(previous && stateFor(previous).code!==decision.code && decision.stop && decision.code!==decision.repository?.state)
       latest.changed='New check: '+decision.label;
     issues=issues.filter(i=>i.key!==latest.key);
-    if(latest.state==='open'||mode==='saved')issues.push(latest);
+    if(latest.state==='open'||specificIssues())issues.push(latest);
     rememberCheck(latest,decision);
     if(watching.has(latest.key)){
       watching.set(latest.key,'');
       updateAlerts('Watching '+watching.size+' of '+watchLimit+'.');
     }
-    const why=latest.state==='closed' && mode!=='saved'?'This issue is outside the open issue list.':'This issue is outside your current filters.';
+    const why=latest.state==='closed' && !specificIssues()?'This issue is outside the open issue list.':'This issue is outside your current filters.';
     hiddenCheck={key:latest.key,text:latest.repo+' #'+latest.number+' · '+decision.label+'. '+why};
     render();
     showPlan(core.profileFit(latest,profile),decision);
@@ -876,6 +940,8 @@ if(location.hash.startsWith('#repos=')) {
   }catch{
     $('homeNote').hidden=true;message('status','This list link is invalid. Enter up to eight public repositories.',true);
   }
-} else if(location.hash==='#tour')tour();
+} else if(location.hash.startsWith('#issues='))reviewIssues();
+else if(location.hash==='#tour')tour();
 else if(location.hash==='#demo'||location.hash==='#replay')start(location.hash.slice(1));
+window.addEventListener?.('hashchange',()=>{if(location.hash.startsWith('#issues='))reviewIssues();});
 })();

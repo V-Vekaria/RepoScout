@@ -183,6 +183,13 @@ dialog .close {flex-shrink:0}
 #plan pre {white-space:pre-wrap;overflow-wrap:anywhere;font: .9rem/1.58 ui-monospace,monospace;color:#c1d8d4}
 #plan .callout {padding:16px;border-radius:12px;margin:16px 0}
 #plan .callout p {color:inherit;margin:6px 0 0}
+.shortlist {max-height:38svh;overflow:auto;margin:14px 0;border-block:1px solid var(--edge)}
+.shortlist label {padding:10px 6px;overflow-wrap:anywhere}
+.shortlist label+label {border-top:1px solid var(--edge)}
+.shortlist label:has(:checked) {color:var(--mint);background:#143230}
+.shortlist label:has(:disabled) {opacity:.65}
+.shortlist input {flex-shrink:0}
+.shortlist strong,.shortlist .sub {display:block}
 .repoSources {border-block:1px solid var(--edge);margin:16px 0;padding:8px 0 16px;overflow-wrap:anywhere}
 .repoSources .row {gap:4px 12px}
 .repoSources ul {list-style:none;padding:0;margin:9px 0 15px}

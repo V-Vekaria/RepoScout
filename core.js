@@ -36,6 +36,20 @@ function repoList(text) {
   if (!repos.length || repos.length > 8) throw Error('Enter between 1 and 8 distinct public repositories.');
   return repos;
 }
+// Shared shortlists accept exact public issue IDs, never free-form links or filters.
+const shortlistLimit=8;
+function issueList(text) {
+  if(typeof text!=='string' || text.length>2200)throw Error('Invalid issue list.');
+  const keys=text.split(',');
+  if(keys.length>shortlistLimit)throw Error('Too many issues.');
+  const result=keys.map(key=>{
+    const {repo,number}=parseTarget(key);
+    if(!number || key!==repo+'#'+number)throw Error('Expected owner/repository#number.');
+    return key.toLowerCase();
+  });
+  if(unique(result).length!==result.length)throw Error('Duplicate issue.');
+  return result;
+}
 function normalize(raw, now = Date.now(), repo = '', includeClosed = false) {
   if (!Array.isArray(raw)) throw Error('GitHub returned an unexpected issue list.');
   return raw.filter(x => x && !x.pull_request && Number.isSafeInteger(x.number) && x.number > 0 &&
@@ -211,7 +225,7 @@ function profileFit(issue, rawProfile) {
 function filterIssues(issues, options={}) {
   const {query='',unassigned=true,starter=false,hideBlocked=true,sort='fit',profile={},exact=false,unknown=false} = options;
   const q = query.trim().toLowerCase();
-  return issues.filter(x => (!unassigned || !x.assignees.length) && (!hideBlocked || !x.blocked) &&
+  return issues.filter(x => (!unassigned || (x.state==='open' && !x.assignees.length)) && (!hideBlocked || !x.blocked) &&
       (!starter || x.starter || x.help) &&
       (!q || [x.repo,'#'+x.number,x.title,...x.labels,x.body].join(' ').toLowerCase().includes(q)))
     .map(x=>profileFit(x,profile))
@@ -261,6 +275,6 @@ function checklist(issue, repo, decision) {
   return lines.join('\n');
 }
 
-const api={parseTarget,parseRepo,repoList,normalize,filterIssues,normalizeProfile,hasProfile,profileFit,issueLevel,checklist,skillKey,issueChanges};
+const api={parseTarget,parseRepo,repoList,issueList,shortlistLimit,normalize,filterIssues,normalizeProfile,hasProfile,profileFit,issueLevel,checklist,skillKey,issueChanges};
 if(typeof module!=='undefined') module.exports=api; else root.RepoScout=api;
 })(typeof window!=='undefined'?window:globalThis);

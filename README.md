@@ -34,6 +34,7 @@ In the [four-issue replay](https://v-vekaria.github.io/RepoScout/#replay), selec
 - **Next step** may be to wait, compare a pull request, verify the guide or ask for assignment. The app prepares a report or checklist. It never posts a comment, requests an assignment or runs commands from an issue.
 - **Find files and setup** checks filenames mentioned in an issue and links to matching files, setup and test sections at a specific revision. It is optional on live checklists and PR overlap reports. The same links appear in your Markdown export.
 - **Saved** keeps up to 60 bookmarks on this device. Reopening the list reads issue state in groups of six. Recheck the discussion before acting. Resetting your profile and removing bookmarks are separate actions.
+- **Share issues** in Saved lets organisers select up to eight bookmarks across projects. Copy a shortlist link or Markdown with the original GitHub links. Each recipient can review the issue IDs before loading current status and applying their own filters.
 - **Change alerts** are optional in Saved. Select **Watch** on up to three issues. This tab checks them every 15 minutes while Saved is visible. Open the issue from the alert to check recent discussion and claims. Refreshing the list or leaving Saved stops monitoring.
 
 [How scoring, project rules and privacy work](docs/how-it-works.md) · [What we verified](docs/verification.md)

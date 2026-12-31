@@ -265,6 +265,73 @@ function storedIssues(n=1){
   return new Map([['reposcout.saved.v2',JSON.stringify(items)]]);
 }
 const watchOf=(e,n=1)=>e.issues.flat.find(x=>x.dataset.watch==='a/b#'+n);
+test('shortlist links and Markdown include only explicitly chosen public IDs',async()=>{
+  const store=storedIssues(9);
+  const e=setup(url=>reply(raw(+url.split('/').pop(),{title:'Private title [spoof](https://example.net)'})),store,'#demo');
+  e.set('skills','secret-skill');
+  await e.saved.click();watchOf(e,2).click();
+  e.query.value='Private';e.query.oninput();
+  const before=JSON.stringify([...store]);
+  e.tools.button(/Share issues/).click();
+  const boxes=e.plan.flat.filter(n=>n.type==='checkbox');
+  const toggle=i=>{boxes[i].checked=!boxes[i].checked;boxes[i].onchange();};
+  const copy=e.plan.button(/Copy shortlist/),markdown=e.plan.button(/Copy Markdown/);
+  assert.equal(boxes.length,9);assert(boxes.every(n=>!n.checked));assert(copy.disabled&&markdown.disabled);
+  toggle(8);toggle(0);await copy.click();
+  assert.equal(e.copied,'https://example.org/RepoScout/#issues=a%2Fb%231%2Ca%2Fb%239');
+  await markdown.click();
+  assert.match(e.copied,/https:\/\/github.com\/a\/b\/issues\/1>/);
+  assert.match(e.copied,/https:\/\/github.com\/a\/b\/issues\/9>/);
+  assert.doesNotMatch(e.copied,/Private|spoof|secret-skill|issues\/2|%232|other=|#demo|watch/i);
+  for(let i=1;i<7;i++)toggle(i);
+  assert(boxes[7].disabled);assert.match(e.plan.text,/8 of 8 selected/);
+  toggle(0);assert(!boxes[7].disabled);toggle(7);
+  assert.equal(e.requests.length,6);assert.equal(JSON.stringify([...store]),before);
+  e.close.click();e.tools.button(/Share issues/).click();assert(e.plan.button(/Copy shortlist/).disabled);
+});
+test('invalid lists and dismissed review dialogs make no requests',()=>{
+  for(const hash of ['#issues=','#issues=%E0','#issues=bad','#issues=a/b#1,a/b#1','#issues=a/b#1,c/d#0','#issues='+'a'.repeat(4100)]){
+    const e=setup(undefined,new Map(),hash);
+    assert.match(e.status.text,/Invalid shortlist/);assert(!e.modal.open);assert.equal(e.requests.length,0);
+  }
+  const e=setup(undefined,new Map(),'#issues=a%2Fb%231');
+  assert(e.modal.open);e.close.click();assert(!e.welcome.hidden);assert.equal(e.requests.length,0);
+});
+test('review precedes individual lookups, preserves recipient preferences and shows unavailable items',async()=>{
+  const store=new Map([['reposcout.contributor-profile.v1',JSON.stringify({skills:['python']})]]);
+  const e=setup(url=>reply(raw(1,url.includes('/a/b/')?{state:'closed'}:{assignees:[{login:'dev'}],labels:['blocked']})),store,
+    '#issues=A%2Fb%231%2Cc%2Fd%231');
+  assert(e.modal.open);assert.match(e.plan.text,/a\/b#1.*c\/d#1/);assert.equal(e.requests.length,0);
+  await e.plan.button(/Load shared issues/).click();
+  assert.deepEqual(e.requests,['https://api.github.com/repos/a/b/issues/1','https://api.github.com/repos/c/d/issues/1']);
+  assert.equal(e.workTitle.text,'Shared issues');assert.match(e.notice.text,/claims/);
+  assert.match(e.summary.text,/2 shared · 2 loaded · 0 unassigned/);assert.equal(e.results.text,'2 of 2 issues');
+  assert.match(e.issues.text,/a\/b #1/);assert.match(e.issues.text,/c\/d #1/);assert.match(e.issues.text,/Closed/);
+  assert.equal(e.skills.value,'python');assert.equal(store.size,1);assert(e.alertPanel.hidden);
+  e.unassigned.checked=true;e.unassigned.onchange();assert.equal(e.results.text,'0 of 2 issues');
+  e.resetFilters.click();assert.equal(e.results.text,'2 of 2 issues');
+  e.issues.flat.find(n=>n.className==='bookmark').click();assert.equal(e.savedCount.textContent,1);
+  await e.tools.button(/Refresh/).click();assert.equal(e.requests.length,4);assert.equal(e.results.text,'2 of 2 issues');
+});
+test('shared lists keep successful results and retry only the failed issue',async()=>{
+  let fail=true;
+  const e=setup(url=>url.endsWith('/2')&&fail?reply({},404):reply(raw(+url.split('/').pop())),new Map(),'#issues=a/b#1,a/b#2');
+  await e.plan.button(/Load shared issues/).click();
+  assert.match(e.summary.text,/2 shared · 1 loaded/);assert.match(e.errors.text,/a\/b#2/);
+  assert.doesNotMatch(e.errors.text,/Remove saved/);
+  fail=false;await e.errors.button(/Retry/).click();
+  assert.equal(e.requests.length,3);assert(e.requests.at(-1).endsWith('/a/b/issues/2'));
+  assert.match(e.summary.text,/2 shared · 2 loaded/);assert.equal(e.errors.children.length,0);
+});
+test('checking a newly closed shared issue keeps its report and card in the list',async()=>{
+  let closed=false;
+  const e=setup(url=>url.endsWith('/repos/a/b')?repoReply():url.includes('/timeline')?reply([]):url.includes('/community')?reply({}):
+    reply(raw(1,{state:closed?'closed':'open'})),new Map(),'#issues=a/b#1');
+  await e.plan.button(/Load shared issues/).click();closed=true;
+  await e.issues.button(/Check issue/).click();
+  assert.match(e.plan.text,/Closed/);assert.match(e.issues.text,/Closed/);assert.equal(e.results.text,'1 of 1 issue');
+  assert.doesNotMatch(e.plan.text,/Download checklist|Suggested comment/);
+});
 test('change alerts require opt-in, cap requests at three and pause while hidden',async()=>{
   const store=storedIssues(4),before=JSON.stringify([...store]);
   let changed=false;
