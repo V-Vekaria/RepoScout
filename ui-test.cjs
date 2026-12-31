@@ -47,6 +47,7 @@ function setup(request=async()=>{throw Error('unexpected network request');},sto
     navigator:{clipboard:{writeText:async txt=>{e.copied=txt;}}},
     fetch:async(url,opts)=>{e.requests.push(url);return request(url,opts);}
   };
+  e.location=ctx.location;
   ctx.clearTimeout=t=>{if(!e.timers.delete(t))clearTimeout(t);};
   ctx.window=ctx;vm.createContext(ctx);
   for(const m of html.matchAll(/<script>([\s\S]*?)<\/script>/g))vm.runInContext(m[1],ctx);
@@ -288,6 +289,35 @@ test('shortlist links and Markdown include only explicitly chosen public IDs',as
   toggle(0);assert(!boxes[7].disabled);toggle(7);
   assert.equal(e.requests.length,6);assert.equal(JSON.stringify([...store]),before);
   e.close.click();e.tools.button(/Share issues/).click();assert(e.plan.button(/Copy shortlist/).disabled);
+});
+test('a downloaded copy shares GitHub links without revealing the local file path',async()=>{
+  const e=setup(url=>reply(url.endsWith('/1')?raw():[raw()]),storedIssues(),'#repos=a%2Fb%2Cc%2Fd');
+  e.location.href='file:///Users/Example/Documents/RepoScout/index.html#repos=a%2Fb%2Cc%2Fd';
+  await e.submitForm.click();await e.tools.button(/Copy/).click();
+  assert.equal(e.copied,'https://github.com/a/b\nhttps://github.com/c/d');
+  await e.saved.click();e.tools.button(/Share issues/).click();
+  const box=e.plan.flat.find(n=>n.type==='checkbox');
+  box.checked=true;box.onchange();
+  await e.plan.button(/Copy GitHub links/).click();
+  assert.equal(e.copied,'https://github.com/a/b/issues/1');
+  await e.plan.button(/Copy Markdown/).click();
+  assert.match(e.copied,/https:\/\/github.com\/a\/b\/issues\/1>/);
+  assert.doesNotMatch(e.copied,/file:|Users|Example|Documents|index\.html|Review in RepoScout/);
+  assert.equal(e.requests.length,3);
+});
+test('hosted list links strip URL credentials, query strings and previous fragments',async()=>{
+  const e=setup(url=>reply(url.endsWith('/1')?raw():[raw()]),storedIssues(),'#repos=a%2Fb');
+  e.location.href='https://reader:example@example.org/app/?filter=private#demo';
+  await e.submitForm.click();await e.tools.button(/Copy list/).click();
+  assert.equal(e.copied,'https://example.org/app/#repos=a%2Fb');
+  await e.saved.click();e.tools.button(/Share issues/).click();
+  const box=e.plan.flat.find(n=>n.type==='checkbox');
+  box.checked=true;box.onchange();
+  await e.plan.button(/Copy shortlist/).click();
+  assert.equal(e.copied,'https://example.org/app/#issues=a%2Fb%231');
+  await e.plan.button(/Copy Markdown/).click();
+  assert.match(e.copied,/\(https:\/\/example.org\/app\/#issues=a%2Fb%231\)/);
+  assert.doesNotMatch(e.copied,/reader|filter=|private|#demo/);
 });
 test('invalid lists and dismissed review dialogs make no requests',()=>{
   for(const hash of ['#issues=','#issues=%E0','#issues=bad','#issues=a/b#1,a/b#1','#issues=a/b#1,c/d#0','#issues='+'a'.repeat(4100)]){

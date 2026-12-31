@@ -105,6 +105,8 @@ Use **Compare repos** to share whole projects. To suggest particular tasks, book
 
 Recipients see the exact repository names and issue numbers before any request. **Load shared issues** reads only those items. Closed, blocked and assigned issues stay visible by default. A failed lookup can be retried separately. Each recipient can check a task for claims and related pull requests, apply their own profile and save individual issues. Sharing a list never reserves work.
 
+When you open a downloaded HTML file, **Copy GitHub links** copies direct links to the selected repositories or issues. Markdown also omits the local file path. On a web server, list links keep the app’s host and path and remove URL credentials, query parameters and previous fragments.
+
 ## Change alerts
 
 Open Saved and choose **Watch** on up to three individual issues. The selection lives in memory for this view. Each automatic check reads one [public issue](https://docs.github.com/en/rest/issues/issues#get-an-issue) per selection. The timer runs every 15 minutes and skips checks while the tab is hidden, a dialog is open or a list is loading. **Check now** lets you request a check immediately.

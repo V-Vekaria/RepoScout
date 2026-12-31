@@ -1901,22 +1901,31 @@ async function copyText(text,done) {
   try{await navigator.clipboard.writeText(text);toast(done);}
   catch{window.prompt('Copy this text',text);}
 }
+// A downloaded page can contain a private directory name. Its address
+// would also be useless to recipients. Keep self-hosted web paths intact.
+function sharePage(){
+  const page=new URL(location.href);
+  if(!['https:','http:'].includes(page.protocol))return null;
+  page.username='';page.password='';page.search='';page.hash='';
+  return page.href;
+}
 function shareIssues(){
   openModal('how','Share saved issues');
   const list=el('div','shortlist'),count=el('div','sub'),actions=el('div','actions');
   count.setAttribute('role','status');
-  const picked=new Set(), choices=new Map();
+  const picked=new Set(), choices=new Map(), page=sharePage();
   function copy(markdown){
     // A canonical order keeps the sender's ranking and bookmark order private.
     const keys=core.issueList([...picked].sort().join(','));
-    const url=new URL(location.href);
-    url.search='';url.hash='issues='+encodeURIComponent(keys.join(','));
-    if(!markdown)return copyText(url.href,'Shortlist link copied.');
-    const links=keys.map(key=>'- <'+rules.issueUrl(core.parseTarget(key))+'>');
-    return copyText(['## Issue shortlist','Check availability and project rules before starting.','',...links,'',
-      '[Review in RepoScout]('+url.href+')'].join('\n'),'Shortlist copied as Markdown.');
+    const url=page && page+'#issues='+encodeURIComponent(keys.join(','));
+    const links=keys.map(key=>rules.issueUrl(core.parseTarget(key)));
+    if(!markdown)return url?copyText(url,'Shortlist link copied.'):copyText(links.join('\n'),'GitHub links copied.');
+    const lines=['## Issue shortlist','Check availability and project rules before starting.','',
+      ...links.map(link=>'- <'+link+'>')];
+    if(url)lines.push('','[Review in RepoScout]('+url+')');
+    return copyText(lines.join('\n'),'Shortlist copied as Markdown.');
   }
-  const copyLink=button('Copy shortlist link',()=>copy(false),'primary');
+  const copyLink=button(page?'Copy shortlist link':'Copy GitHub links',()=>copy(false),'primary');
   const copyMarkdown=button('Copy Markdown',()=>copy(true));
   function update(){
     count.textContent=picked.size+' of '+core.shortlistLimit+' selected';
@@ -2149,11 +2158,11 @@ function publishTools() {
     return;
   }
   if(mode==='compare'){
+    const page=sharePage();
     tools.append(button('Edit list',()=>{$('repos').value=targets.join('\n');openModal('compare','Compare repos');}),
-      button('Copy list link',()=>{
-        const url=new URL(location.href);
-        url.search='';url.hash='repos='+encodeURIComponent(targets.join(','));
-        copyText(url.href,'List link copied. Your profile stays private.');
+      button(page?'Copy list link':'Copy GitHub links',()=>{
+        if(!page)return copyText(targets.map(repoUrl).join('\n'),'GitHub links copied.');
+        return copyText(page+'#repos='+encodeURIComponent(targets.join(',')),'List link copied. Your profile stays private.');
       }));
   }
   if(mode==='discover')tools.append(button('Edit search',()=>openModal('discover','Find a project')));
