@@ -79,11 +79,22 @@ const LEVELS=['any','beginner','intermediate','advanced'];
 const INTERESTS={frontend:['frontend','front end','ui','ux','css','html','react','vue','angular','next.js','tailwind','component library','svelte','accessibility','web interface','user interface'],backend:['backend','back end','api','database','server','postgres','mysql','mongodb','kafka','replication','authentication','rest api','graphql','postgresql','server-side','express.js','django','fastapi'],documentation:['documentation','docs','readme','tutorial','guide'],testing:['test','tests','testing','unit test','integration test','test coverage','test suite'],ai:['ai','ml','machine learning','llm','large language model','neural network','machine-learning','llms','inference','embedding','model training'],devops:['devops','ci','cd','docker','kubernetes','deployment','github actions','build pipeline','terraform'],design:['visual design','ux','ui','accessibility','layout','typography','figma','visual design']};
 const SKILL_ALIASES={js:['javascript','js','.js'],javascript:['javascript','js','.js'],ts:['typescript','ts','.ts'],typescript:['typescript','ts','.ts'],python:['python','.py'],py:['python','.py'],react:['react','reactjs','react.js'],node:['node.js','nodejs','node js'], 'node.js':['node.js','nodejs','node js'],golang:['golang','.go','go language','go module','go test','go code','go driver'],go:['golang','.go','go language','go module','go test','go code','go driver'],sql:['sql','postgresql','mysql','sqlite','sql server'],postgres:['postgres','postgresql'],postgresql:['postgres','postgresql'],'c++':['c++','cpp','.cpp'],'c#':['c#','csharp','.cs'],'.net':['.net','dotnet'],rust:['rust','.rs'],java:['java','.java'],html:['html','.html'],css:['css','.css']};
 
+// Alias pairs such as JS and JavaScript should only score once.
+function skillKey(skill){
+  const key=skill.trim().toLowerCase();
+  return Object.hasOwn(SKILL_ALIASES,key)?SKILL_ALIASES[key][0]:key;
+}
 function normalizeProfile(raw = {}) {
   const experience = LEVELS.includes(raw?.experience) ? raw.experience : 'any';
   const interest = typeof raw?.interest === 'string' && Object.hasOwn(INTERESTS,raw.interest) ? raw.interest : 'any';
   const items = Array.isArray(raw?.skills) ? raw.skills : String(raw?.skills || '').split(',');
-  const skills = unique(items.map(s=>String(s).trim().toLowerCase()).filter(s=>s && s.length<=50)).slice(0,12);
+  const skills=[], seen=new Set();
+  for(const item of items){
+    const name=String(item).trim().toLowerCase(), key=skillKey(name);
+    if(!name || name.length>50 || seen.has(key))continue;
+    seen.add(key);skills.push(name);
+    if(skills.length===12)break;
+  }
   return {experience, interest, skills};
 }
 function hasProfile(p) {
@@ -237,6 +248,6 @@ function checklist(issue, repo, decision) {
   return lines.join('\n');
 }
 
-const api={parseTarget,parseRepo,repoList,normalize,filterIssues,normalizeProfile,hasProfile,profileFit,issueLevel,checklist};
+const api={parseTarget,parseRepo,repoList,normalize,filterIssues,normalizeProfile,hasProfile,profileFit,issueLevel,checklist,skillKey};
 if(typeof module!=='undefined') module.exports=api; else root.RepoScout=api;
 })(typeof window!=='undefined'?window:globalThis);

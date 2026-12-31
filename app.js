@@ -70,6 +70,61 @@ const expandedRepos=new Set();
 const initialStates=new WeakMap();
 let wantExact=false;
 const savedPageSize=6;
+let skillRequest=null;
+function clearSuggestions(close=false) {
+  skillRequest?.abort();skillRequest=null;
+  $('suggestSkills').disabled=false;
+  $('skillChoices').replaceChildren();$('skillChoices').hidden=true;
+  message('skillStatus','');
+  if(close){$('githubLogin').value='';$('skillLookup').open=false;}
+}
+function updateSkillChoices(){
+  const savedKeys=new Set(profile.skills.map(core.skillKey));
+  for(const row of $('skillChoices').children){
+    const add=row.children[0], language=add.dataset.language;
+    const present=savedKeys.has(core.skillKey(language));
+    add.textContent=(present?'Added · ':'Add ')+language;
+    add.disabled=present;
+  }
+}
+function addLanguage(language){
+  const input=$('skills'), value=input.value.trim().replace(/[,\s]+$/,'');
+  const next=[value,language].filter(Boolean).join(', ');
+  if(next.length>600||!core.normalizeProfile({skills:next}).skills.includes(language.toLowerCase())){
+    message('skillStatus','Make room in your skills first. You can keep up to 12 skills.',true);return;
+  }
+  input.value=next;applyProfile();
+  message('skillStatus',language+' added. Edit the Skills field to remove it.');
+}
+$('suggestSkills').onclick=async()=>{
+  clearSuggestions();
+  const task=skillRequest=new AbortController();
+  $('suggestSkills').disabled=true;
+  message('skillStatus','Looking up public repository languages…');
+  try{
+    const languages=await api.suggestSkills($('githubLogin').value,task.signal);
+    if(task.signal.aborted)return;
+    const list=$('skillChoices');
+    for(const {language,count,example} of languages){
+      const row=el('li'), add=button('',()=>addLanguage(language));
+      add.dataset.language=language;
+      const evidence=el('span','sub',count+(count===1?' project · ':' projects · '));
+      evidence.append(link(example,repoUrl(example)));
+      row.append(add,evidence);list.append(row);
+    }
+    list.hidden=!languages.length;updateSkillChoices();
+    message('skillStatus',languages.length?'Choose languages you know. A repository language alone cannot establish experience.':'No languages found in recent original public projects. You can enter skills yourself.');
+  }catch(err){
+    if(!task.signal.aborted)message('skillStatus',err.message,true);
+  }finally{
+    if(skillRequest===task){skillRequest=null;$('suggestSkills').disabled=false;}
+  }
+};
+$('githubLogin').oninput=()=>clearSuggestions();
+$('githubLogin').onkeydown=e=>{
+  if(e.key==='Enter'){e.preventDefault();e.stopPropagation();$('suggestSkills').click();}
+};
+$('skillLookup').ontoggle=()=>{if(!$('skillLookup').open)clearSuggestions(true);};
 function updateSavedCount() {
   $('savedCount').hidden=!saved.length;
   $('savedCount').textContent=saved.length;
@@ -90,10 +145,10 @@ function applyProfile(reset=false) {
   profile=reset ? core.normalizeProfile() : core.normalizeProfile({
     experience:$('experience').value,interest:$('interest').value,skills:$('skills').value
   });
-  if(reset)setProfileFields();
+  if(reset){setProfileFields();clearSuggestions(true);}
   const tooMany=$('skills').value.split(',').filter(s=>s.trim()).length>12 || $('skills').value.split(',').some(s=>s.trim().length>50);
   $('profileHint').textContent=tooMany?'Using up to 12 skills, each at most 50 characters.':'';
-  save(PROFILE,core.hasProfile(profile)?profile:null);
+  save(PROFILE,core.hasProfile(profile)?profile:null);updateSkillChoices();
   updateHeader();
   if(!core.hasProfile(profile))exact=false;
   if(profile.experience==='any')$('unknown').checked=false;
@@ -104,6 +159,7 @@ function resetFilters() {
   $('starter').checked=false;$('hideBlocked').checked=mode!=='saved'; $('unknown').checked=false;exact=false;
 }
 function openModal(kind,title) {
+  clearSuggestions(true);
   clearTimeout(tourTimer);
   dialogMode=kind;wantExact=false;
   const info=kind==='issue'||kind==='how';
@@ -138,6 +194,7 @@ function closeModal(){
 }
 modal.addEventListener('close',()=>{
   if(modal.open)return;
+  clearSuggestions(true);
   clearTimeout(tourTimer);
   // Updating a check replaces its card, so the browser's old focus target
   // may have been removed. Match the new control by repository and number.
@@ -275,6 +332,7 @@ function replayCheck(item) {
   return rules.assess(snapshot,{events,guide});
 }
 function navigateHome(){
+  clearSuggestions(true);
   closeModal();epoch++;controller?.abort();inspection?.abort();busy=false;mode='home';
   targets=[];issues=[];visible=[];pages=[];decisions.clear();failures=[];resetFilters();
   $('workspace').hidden=true;$('welcome').hidden=false;$('repo').value='';$('load').disabled=false;
@@ -310,6 +368,7 @@ function merge(items) {
   issues=[...map.values()];
 }
 function start(kind,repos=[],lang='',focus=null,refresh=false) {
+  clearSuggestions(true);
   const id=++epoch; controller?.abort();controller=new AbortController();inspection?.abort();
   mode=kind;targets=repos;language=lang;issues=[];pages=[];failures=[];examined=0;decisions.clear();repositoryStops.clear();
   if(!refresh){resetFilters();expandedRepos.clear();}

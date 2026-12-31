@@ -197,6 +197,44 @@ test('repository pagination distinguishes raw items and usable issues and uses r
   assert(r.next);assert.equal(r.total,2);assert.equal(r.items.length,1);
   await assert.rejects(api.list('x/../t'));await assert.rejects(api.one('x/y',-1));
 });
+test('equivalent manual and suggested skills cannot double the points for a language',()=>{
+  const x=issue({body:'Update the JavaScript page.'});
+  const fit=core.profileFit(x,{skills:'JavaScript, js, JS'});
+  assert.equal(fit.profileScore,3);assert.deepEqual(fit.matched,['javascript']);
+  assert.deepEqual(core.normalizeProfile({skills:'ts, TypeScript, py, Python, C++, C#'}).skills,['ts','py','c++','c#']);
+});
+test('public skill suggestions count only the named owner’s active original public projects',async()=>{
+  const project=(name,language,patch={})=>({full_name:'Coder/'+name,language,private:false,archived:false,disabled:false,fork:false,...patch});
+  const rows=[project('one','TypeScript'),project('other','Python'),project('two','TypeScript'),
+    project('TWO','TypeScript'),project('unknown',null),project('fork','Java',{fork:true}),
+    project('mirror','Java',{mirror_url:'https://example.org'}),project('archived','Go',{archived:true}),
+    project('private','Rust',{private:true}),project('disabled','PHP',{disabled:true}),
+    project('wrong','Ruby',{full_name:'else/other'}),project('broken','<tag>'),project('../bad','C')];
+  const calls=[];
+  const api=client(async (url,opts)=>{
+    calls.push(url);assert.equal(opts.credentials,'omit');assert.equal(opts.referrerPolicy,'no-referrer');
+    return reply(rows);
+  });
+  for(const input of ['@coder','coder','https://github.com/coder/']){
+    const result=await api.suggestSkills(input);
+    assert.deepEqual(result,[{language:'TypeScript',count:2,example:'Coder/one'},{language:'Python',count:1,example:'Coder/other'}]);
+  }
+  assert.equal(calls.length,3);
+  assert(calls.every(x=>x==='https://api.github.com/users/coder/repos?type=owner&sort=pushed&direction=desc&per_page=30'));
+});
+test('invalid handles stay local and unavailable profiles have useful errors',async()=>{
+  let calls=0;
+  const api=client(async()=>{calls++;return reply({},404);});
+  for(const input of ['','-coder','foo--bar','a/b','@coder?x','https://github.com.example.com/coder',
+    'https://github.com/u/repo','https://someone@github.com/user', 'ghp_example', 'a'.repeat(40)]){
+    await assert.rejects(api.suggestSkills(input),/username/);
+  }
+  assert.equal(calls,0);
+  await assert.rejects(api.suggestSkills('nobody'),/username/i);
+  await assert.rejects(client(()=>reply({},429)).suggestSkills('coder'),/rate-limited/);
+  await assert.rejects(client(()=>reply({})).suggestSkills('coder'),/incomplete/i);
+  assert.deepEqual(await client(()=>reply([])).suggestSkills('coder'),[]);
+});
 test('project discovery uses public issue search, detects partial results, never accepts qualifiers as a language',async()=>{
   const api=client(async url=>{
     const q=new URL(url).searchParams.get('q');

@@ -4,7 +4,7 @@ Find a GitHub issue that fits your skills and check whether someone is already w
 
 **[Open RepoScout](https://v-vekaria.github.io/RepoScout/) · [30-second tour](https://v-vekaria.github.io/RepoScout/#tour) · [Try four issues](https://v-vekaria.github.io/RepoScout/#replay) · [Test results](docs/verification.md)**
 
-Paste a public repo or issue URL. No account, installation or API key required. Your profile stays in your browser.
+Paste a public repo or issue URL. No account, installation or API key required. Your preferences stay in your browser.
 
 > **A real example**  
 > [OpenTelemetry Explorer #636](https://github.com/open-telemetry/opentelemetry-ecosystem-explorer/issues/636) appeared unassigned with a help wanted label. The description asked readers to leave the discussion unassigned. RepoScout flagged **Do not claim** and linked back to the issue. [See why](https://v-vekaria.github.io/RepoScout/#tour).
@@ -20,6 +20,8 @@ Paste a public repo or issue URL. No account, installation or API key required. 
 | A few minutes to practise | [Try the offline demo](https://v-vekaria.github.io/RepoScout/#demo), build a checklist and copy or download it as Markdown. |
 
 ## Why the same four issues can appear
+
+In **My profile**, enter skills yourself or open **Suggest skills from GitHub**. **Find languages** sends the username to GitHub and shows language suggestions with example projects. Choose only languages you want to use. The app never saves the username or guesses your experience.
 
 **Rank all** keeps issues that pass your search and status filters. Changing your profile adjusts the score. **Matching only** narrows the set to your chosen experience, interest and at least one listed skill. Leave any preference empty to skip it. Recently updated changes the ordering while preserving filters.
 

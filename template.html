@@ -102,6 +102,15 @@
       <label for="skills">Skills <span class="sub">· comma separated</span></label>
       <input id="skills" type="text" placeholder="React, TypeScript, Python" maxlength="600" autocomplete="off">
       <div class="sub" id="profileHint"></div>
+      <details id="skillLookup">
+        <summary>Suggest skills from GitHub</summary>
+        <p class="sub">Optional. Send a username to GitHub to see primary languages from up to 30 recent public repositories. Only the skills you add are saved here.</p>
+        <label for="githubLogin">GitHub username or profile URL</label>
+        <input id="githubLogin" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="100" placeholder="@username">
+        <button type="button" class="soft" id="suggestSkills">Find languages</button>
+        <p class="sub" id="skillStatus" role="status" hidden></p>
+        <ul id="skillChoices" hidden></ul>
+      </details>
       <button class="link" id="resetProfile">Reset profile</button>
     </div>
     <div id="discoverFields" hidden><label for="language">Repository language <span class="sub">· optional</span></label>

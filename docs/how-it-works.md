@@ -47,6 +47,10 @@ This optional action uses up to four public API requests. Complete results with 
 
 ## Search and matching
 
+**Suggest skills from GitHub** is optional. Only **Find languages** or Enter in the username field sends the handle to [GitHub's public repository list](https://docs.github.com/en/rest/repos/repos#list-repositories-for-a-user). One request reads up to 30 recently pushed repositories owned by the named profile. RepoScout skips forks, mirrors, archived or disabled projects and records without a usable primary language. It groups the results by language, showing up to six suggestions with a count and one example each. These are project counts. They cannot establish individual authorship or proficiency.
+
+The lookup does not change the profile until you choose a language. Equivalent skill names such as JS and JavaScript count once. You can remove an added language in Skills or reset your profile. The handle and results are discarded when the lookup is closed. A manual profile works without this request.
+
 Repository mode requests the most recently updated open items, up to 100 per page, and removes pull requests. **Items examined** includes PRs. Numbers in the UI describe loaded pages. An issue URL also checks the specific number, independently of page position.
 
 Discovery uses [GitHub issue search](https://docs.github.com/en/search-github/searching-on-github/searching-issues-and-pull-requests) for open, unassigned issues in non-archived projects. It excludes linked PRs using GitHub’s search qualifier and looks for at least one of the label variants in [github.js](../github.js), such as good first issue, help wanted and contribution welcome. It has no star threshold. A cross-reference can still surface during the detailed check. Discovery and comparison group results by repository and initially show up to three issues per group. **Load more** requests additional pages when available.

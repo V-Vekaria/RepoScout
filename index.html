@@ -121,6 +121,13 @@ select {appearance:none;padding-right:32px;background-image:linear-gradient(45de
 background-position:calc(100% - 17px) 51%,calc(100% - 12px) 51%;background-size:5px 5px;background-repeat:no-repeat;cursor:pointer}
 #profileHint:not(:empty) {margin-top:8px;color:var(--sun)}
 #resetProfile {margin-top:8px}
+#skillLookup {border-block:1px solid var(--edge);padding:12px 0;overflow-wrap:anywhere}
+#skillLookup summary {font-size:.9rem}
+#skillLookup #suggestSkills {margin-top:9px}
+#skillLookup #skillChoices {list-style:none;margin:8px 0 0;padding:0}
+#skillChoices li {display:grid;gap:4px;border-top:1px solid var(--edge);padding-top:10px;margin-top:10px}
+#skillChoices button {justify-self:start;padding:.45rem .7rem;min-height:36px}
+#skillChoices a {text-decoration:underline;text-underline-offset:3px}
 .checks {margin:18px 0;border:0;padding:0;display:grid;gap:10px}
 legend {margin-bottom:10px;padding:0}
 label:has(input) {display:flex;align-items:center;gap:9px;cursor:pointer;font-weight:400;color:#d1dfdd;font-size:.91rem}
@@ -343,6 +350,15 @@ dialog .close {flex-shrink:0}
       <label for="skills">Skills <span class="sub">· comma separated</span></label>
       <input id="skills" type="text" placeholder="React, TypeScript, Python" maxlength="600" autocomplete="off">
       <div class="sub" id="profileHint"></div>
+      <details id="skillLookup">
+        <summary>Suggest skills from GitHub</summary>
+        <p class="sub">Optional. Send a username to GitHub to see primary languages from up to 30 recent public repositories. Only the skills you add are saved here.</p>
+        <label for="githubLogin">GitHub username or profile URL</label>
+        <input id="githubLogin" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="100" placeholder="@username">
+        <button type="button" class="soft" id="suggestSkills">Find languages</button>
+        <p class="sub" id="skillStatus" role="status" hidden></p>
+        <ul id="skillChoices" hidden></ul>
+      </details>
       <button class="link" id="resetProfile">Reset profile</button>
     </div>
     <div id="discoverFields" hidden><label for="language">Repository language <span class="sub">· optional</span></label>
@@ -442,11 +458,22 @@ const LEVELS=['any','beginner','intermediate','advanced'];
 const INTERESTS={frontend:['frontend','front end','ui','ux','css','html','react','vue','angular','next.js','tailwind','component library','svelte','accessibility','web interface','user interface'],backend:['backend','back end','api','database','server','postgres','mysql','mongodb','kafka','replication','authentication','rest api','graphql','postgresql','server-side','express.js','django','fastapi'],documentation:['documentation','docs','readme','tutorial','guide'],testing:['test','tests','testing','unit test','integration test','test coverage','test suite'],ai:['ai','ml','machine learning','llm','large language model','neural network','machine-learning','llms','inference','embedding','model training'],devops:['devops','ci','cd','docker','kubernetes','deployment','github actions','build pipeline','terraform'],design:['visual design','ux','ui','accessibility','layout','typography','figma','visual design']};
 const SKILL_ALIASES={js:['javascript','js','.js'],javascript:['javascript','js','.js'],ts:['typescript','ts','.ts'],typescript:['typescript','ts','.ts'],python:['python','.py'],py:['python','.py'],react:['react','reactjs','react.js'],node:['node.js','nodejs','node js'], 'node.js':['node.js','nodejs','node js'],golang:['golang','.go','go language','go module','go test','go code','go driver'],go:['golang','.go','go language','go module','go test','go code','go driver'],sql:['sql','postgresql','mysql','sqlite','sql server'],postgres:['postgres','postgresql'],postgresql:['postgres','postgresql'],'c++':['c++','cpp','.cpp'],'c#':['c#','csharp','.cs'],'.net':['.net','dotnet'],rust:['rust','.rs'],java:['java','.java'],html:['html','.html'],css:['css','.css']};
 
+// Alias pairs such as JS and JavaScript should only score once.
+function skillKey(skill){
+  const key=skill.trim().toLowerCase();
+  return Object.hasOwn(SKILL_ALIASES,key)?SKILL_ALIASES[key][0]:key;
+}
 function normalizeProfile(raw = {}) {
   const experience = LEVELS.includes(raw?.experience) ? raw.experience : 'any';
   const interest = typeof raw?.interest === 'string' && Object.hasOwn(INTERESTS,raw.interest) ? raw.interest : 'any';
   const items = Array.isArray(raw?.skills) ? raw.skills : String(raw?.skills || '').split(',');
-  const skills = unique(items.map(s=>String(s).trim().toLowerCase()).filter(s=>s && s.length<=50)).slice(0,12);
+  const skills=[], seen=new Set();
+  for(const item of items){
+    const name=String(item).trim().toLowerCase(), key=skillKey(name);
+    if(!name || name.length>50 || seen.has(key))continue;
+    seen.add(key);skills.push(name);
+    if(skills.length===12)break;
+  }
   return {experience, interest, skills};
 }
 function hasProfile(p) {
@@ -600,7 +627,7 @@ function checklist(issue, repo, decision) {
   return lines.join('\n');
 }
 
-const api={parseTarget,parseRepo,repoList,normalize,filterIssues,normalizeProfile,hasProfile,profileFit,issueLevel,checklist};
+const api={parseTarget,parseRepo,repoList,normalize,filterIssues,normalizeProfile,hasProfile,profileFit,issueLevel,checklist,skillKey};
 if(typeof module!=='undefined') module.exports=api; else root.RepoScout=api;
 })(typeof window!=='undefined'?window:globalThis);
 </script>
@@ -979,11 +1006,33 @@ function client(request = root.fetch.bind(root)) {
         const msg = until ? ' Retry after '+new Date(until*1000).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})+'.' : ' Try again later.';
         throw Error('GitHub denied or rate-limited this request.'+msg);
       }
+      if (code===404 && path.startsWith('/users/')) throw Error('No public profile found. Check the GitHub username.');
       if (code===404) throw Error('Repository or issue not found. Check that it is public.');
       if (code===422) throw Error('GitHub could not run that search. Try another language or a repository link.');
       throw Error('GitHub returned HTTP '+code+'. Retry in a moment.');
     }
     return {data:await response.json(),link:response.headers?.get('link') || ''};
+  }
+  // This optional read uses only the handle. Never fetch a URL from the field.
+  async function suggestSkills(input,signal) {
+    const match=String(input||'').trim().match(/^(?:@|https:\/\/github\.com\/)?([a-z0-9]+(?:-[a-z0-9]+)*)\/?$/i);
+    if(!match || match[1].length>39)throw Error('Enter a GitHub username or public profile URL.');
+    const login=match[1].toLowerCase();
+    const {data}=await get('/users/'+login+'/repos?type=owner&sort=pushed&direction=desc&per_page=30',signal);
+    if(!Array.isArray(data))throw Error('GitHub returned an incomplete repository list.');
+    const seen=new Set(), groups=new Map();
+    for(const row of data.slice(0,30)){
+      if(row?.private!==false || row.fork!==false || row.archived!==false || row.disabled!==false || row.mirror_url)continue;
+      const name=row.full_name, language=row.language;
+      if(typeof name!=='string'||name.split('/')[0].toLowerCase()!==login||seen.has(name.toLowerCase()))continue;
+      try{safeRepo(name);}catch{continue;}
+      if(typeof language!=='string'||!/^[-a-z0-9+#. ]{1,50}$/i.test(language)||!language.trim())continue;
+      seen.add(name.toLowerCase());
+      const key=language.trim().toLowerCase();
+      if(!groups.has(key))groups.set(key,{language:language.trim(),count:0,example:name});
+      groups.get(key).count++;
+    }
+    return [...groups.values()].sort((a,b)=>b.count-a.count||a.language.localeCompare(b.language)).slice(0,6);
   }
   async function list(repo, page=1, signal) {
     const r = await get('/repos/'+safeRepo(repo)+'/issues?state=open&sort=updated&direction=desc&per_page='+pageSize+'&page='+number(page),signal);
@@ -1070,7 +1119,7 @@ function client(request = root.fetch.bind(root)) {
     info.checked=Date.now();
     return {item,decision:rules.assess(item,info)};
   }
-  return {one,list,check,discover,sources:sources.sourceClient(get)};
+  return {one,list,check,discover,suggestSkills,sources:sources.sourceClient(get)};
 }
 const api={client};
 if(typeof module!=='undefined') module.exports=api; else root.ScoutGitHub=api;
@@ -1406,6 +1455,61 @@ const expandedRepos=new Set();
 const initialStates=new WeakMap();
 let wantExact=false;
 const savedPageSize=6;
+let skillRequest=null;
+function clearSuggestions(close=false) {
+  skillRequest?.abort();skillRequest=null;
+  $('suggestSkills').disabled=false;
+  $('skillChoices').replaceChildren();$('skillChoices').hidden=true;
+  message('skillStatus','');
+  if(close){$('githubLogin').value='';$('skillLookup').open=false;}
+}
+function updateSkillChoices(){
+  const savedKeys=new Set(profile.skills.map(core.skillKey));
+  for(const row of $('skillChoices').children){
+    const add=row.children[0], language=add.dataset.language;
+    const present=savedKeys.has(core.skillKey(language));
+    add.textContent=(present?'Added · ':'Add ')+language;
+    add.disabled=present;
+  }
+}
+function addLanguage(language){
+  const input=$('skills'), value=input.value.trim().replace(/[,\s]+$/,'');
+  const next=[value,language].filter(Boolean).join(', ');
+  if(next.length>600||!core.normalizeProfile({skills:next}).skills.includes(language.toLowerCase())){
+    message('skillStatus','Make room in your skills first. You can keep up to 12 skills.',true);return;
+  }
+  input.value=next;applyProfile();
+  message('skillStatus',language+' added. Edit the Skills field to remove it.');
+}
+$('suggestSkills').onclick=async()=>{
+  clearSuggestions();
+  const task=skillRequest=new AbortController();
+  $('suggestSkills').disabled=true;
+  message('skillStatus','Looking up public repository languages…');
+  try{
+    const languages=await api.suggestSkills($('githubLogin').value,task.signal);
+    if(task.signal.aborted)return;
+    const list=$('skillChoices');
+    for(const {language,count,example} of languages){
+      const row=el('li'), add=button('',()=>addLanguage(language));
+      add.dataset.language=language;
+      const evidence=el('span','sub',count+(count===1?' project · ':' projects · '));
+      evidence.append(link(example,repoUrl(example)));
+      row.append(add,evidence);list.append(row);
+    }
+    list.hidden=!languages.length;updateSkillChoices();
+    message('skillStatus',languages.length?'Choose languages you know. A repository language alone cannot establish experience.':'No languages found in recent original public projects. You can enter skills yourself.');
+  }catch(err){
+    if(!task.signal.aborted)message('skillStatus',err.message,true);
+  }finally{
+    if(skillRequest===task){skillRequest=null;$('suggestSkills').disabled=false;}
+  }
+};
+$('githubLogin').oninput=()=>clearSuggestions();
+$('githubLogin').onkeydown=e=>{
+  if(e.key==='Enter'){e.preventDefault();e.stopPropagation();$('suggestSkills').click();}
+};
+$('skillLookup').ontoggle=()=>{if(!$('skillLookup').open)clearSuggestions(true);};
 function updateSavedCount() {
   $('savedCount').hidden=!saved.length;
   $('savedCount').textContent=saved.length;
@@ -1426,10 +1530,10 @@ function applyProfile(reset=false) {
   profile=reset ? core.normalizeProfile() : core.normalizeProfile({
     experience:$('experience').value,interest:$('interest').value,skills:$('skills').value
   });
-  if(reset)setProfileFields();
+  if(reset){setProfileFields();clearSuggestions(true);}
   const tooMany=$('skills').value.split(',').filter(s=>s.trim()).length>12 || $('skills').value.split(',').some(s=>s.trim().length>50);
   $('profileHint').textContent=tooMany?'Using up to 12 skills, each at most 50 characters.':'';
-  save(PROFILE,core.hasProfile(profile)?profile:null);
+  save(PROFILE,core.hasProfile(profile)?profile:null);updateSkillChoices();
   updateHeader();
   if(!core.hasProfile(profile))exact=false;
   if(profile.experience==='any')$('unknown').checked=false;
@@ -1440,6 +1544,7 @@ function resetFilters() {
   $('starter').checked=false;$('hideBlocked').checked=mode!=='saved'; $('unknown').checked=false;exact=false;
 }
 function openModal(kind,title) {
+  clearSuggestions(true);
   clearTimeout(tourTimer);
   dialogMode=kind;wantExact=false;
   const info=kind==='issue'||kind==='how';
@@ -1474,6 +1579,7 @@ function closeModal(){
 }
 modal.addEventListener('close',()=>{
   if(modal.open)return;
+  clearSuggestions(true);
   clearTimeout(tourTimer);
   // Updating a check replaces its card, so the browser's old focus target
   // may have been removed. Match the new control by repository and number.
@@ -1611,6 +1717,7 @@ function replayCheck(item) {
   return rules.assess(snapshot,{events,guide});
 }
 function navigateHome(){
+  clearSuggestions(true);
   closeModal();epoch++;controller?.abort();inspection?.abort();busy=false;mode='home';
   targets=[];issues=[];visible=[];pages=[];decisions.clear();failures=[];resetFilters();
   $('workspace').hidden=true;$('welcome').hidden=false;$('repo').value='';$('load').disabled=false;
@@ -1646,6 +1753,7 @@ function merge(items) {
   issues=[...map.values()];
 }
 function start(kind,repos=[],lang='',focus=null,refresh=false) {
+  clearSuggestions(true);
   const id=++epoch; controller?.abort();controller=new AbortController();inspection?.abort();
   mode=kind;targets=repos;language=lang;issues=[];pages=[];failures=[];examined=0;decisions.clear();repositoryStops.clear();
   if(!refresh){resetFilters();expandedRepos.clear();}

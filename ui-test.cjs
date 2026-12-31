@@ -106,6 +106,48 @@ test('preferences change rank, persist on this device and can be reset',()=>{
   assert.equal(setup().experience.value,'any');
   other.resetProfile.click();assert.equal(store.size,0);
 });
+const languages=['TypeScript','Python'].map((language,i)=>({language,full_name:'SampleUser/project'+i,private:false,disabled:false,fork:false,archived:false}));
+test('profile suggestions are opt-in, evidence linked and never store a handle or change a level',async()=>{
+  const e=setup(()=>reply(languages));
+  e.profileBtn.click();e.set('skills','TS, React');e.set('experience','advanced');e.set('interest','frontend');
+  e.skillLookup.open=true;e.githubLogin.value='@SampleUser';e.githubLogin.oninput();
+  assert.equal(e.requests.length,0);
+  await e.suggestSkills.click();
+  assert.equal(e.requests.length,1);assert.doesNotMatch(e.requests[0],/frontend|advanced|react/i);
+  assert(e.skillChoices.flat.some(x=>x.href==='https://github.com/SampleUser/project1'));
+  assert(e.skillChoices.button(/Added · TypeScript/).disabled);
+  assert.equal(e.skills.value,'TS, React');
+  e.skillChoices.button(/Add Python/).click();assert.equal(e.skills.value,'TS, React, Python');
+  assert(e.skillChoices.button(/Added · Python/).disabled);
+  e.submitForm.click();assert.equal(e.githubLogin.value,'');assert(e.skillChoices.hidden);
+  assert.doesNotMatch(JSON.stringify([...e.store]),/sampleuser|project1/i);
+  const reopened=setup(undefined,e.store);
+  assert.equal(reopened.experience.value,'advanced');assert.equal(reopened.interest.value,'frontend');
+  assert.equal(reopened.skills.value,'ts, react, python');
+});
+test('editing a handle or resetting a profile cancels delayed public results',async()=>{
+  for(const cancel of [e=>e.githubLogin.oninput(),e=>e.close.click(),e=>e.resetProfile.click()]){
+    let finish;
+    const e=setup(()=>new Promise(resolve=>{finish=resolve;}));
+    e.profileBtn.click();e.githubLogin.value='SampleUser';
+    const pending=e.suggestSkills.click();cancel(e);
+    finish(reply(languages));await pending;
+    assert(e.skillChoices.hidden);assert.equal(e.skillChoices.children.length,0);
+    assert.equal(e.suggestSkills.disabled,false);assert.equal(e.store.size,0);
+  }
+});
+test('public lookup failure and the skill limit preserve manual entries and matching controls',async()=>{
+  let limit=true;
+  const e=setup(()=>limit?reply({},429):reply(languages));
+  e.demo.click();const current=Array.from({length:12},(_,i)=>'skill'+i).join(', ');
+  e.set('skills',current);e.githubLogin.value='SampleUser';await e.suggestSkills.click();
+  assert.match(e.skillStatus.textContent,/rate-limited/);
+  limit=false;await e.suggestSkills.click();e.skillChoices.button(/Add Python/).click();
+  assert.equal(e.skills.value,current);assert.match(e.skillStatus.textContent,/12 skills/);
+  e.set('skills','');e.skillChoices.button(/Add Python/).click();e.strict.click();
+  assert.match(e.issues.text,/Clarify local setup/);assert.doesNotMatch(e.issues.text,/Improve error message/);
+  assert.equal(e.requests.length,2);
+});
 test('four-case replay switches from ranking to zero to one match without changing the level',async()=>{
   const e=setup(undefined,new Map(),'#replay');e.set('experience','advanced');e.set('interest','frontend');
   assert.equal(e.results.textContent,'4 of 4 issues');assert.match(e.issues.children[0].text,/#25/);
