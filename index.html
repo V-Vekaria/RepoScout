@@ -1399,6 +1399,7 @@ if(window.matchMedia) {
 }
 let saved=bookmarks(), profile=core.normalizeProfile(read(PROFILE,{}));
 let mode='home', targets=[], issues=[], pages=[], failures=[], examined=0, exact=false, language='';
+let listNotice='', hiddenCheck=null;
 let epoch=0, busy=false, controller=null, inspection=null, selected=null, dialogMode='', typing, visible=[];
 const decisions=new Map(), repositoryStops=new Map();
 const expandedRepos=new Set();
@@ -1648,7 +1649,7 @@ function start(kind,repos=[],lang='',focus=null,refresh=false) {
   const id=++epoch; controller?.abort();controller=new AbortController();inspection?.abort();
   mode=kind;targets=repos;language=lang;issues=[];pages=[];failures=[];examined=0;decisions.clear();repositoryStops.clear();
   if(!refresh){resetFilters();expandedRepos.clear();}
-  busy=false;message('notice','');$('workTitle').textContent={
+  busy=false;listNotice='';hiddenCheck=null;$('workTitle').textContent={
     demo:'Sample project',replay:'Four-issue replay',saved:'Saved issues',repo:repos[0],compare:'Compare repos',
     discover:lang?'Discover · '+lang:'Discover issues'
   }[mode];
@@ -1657,7 +1658,7 @@ function start(kind,repos=[],lang='',focus=null,refresh=false) {
   restoreFields();$('workTitle').focus({preventScroll:true});window.scrollTo(0,0);
   if(kind==='demo'||kind==='replay'){
     issues=kind==='demo'?demoItems():replayItems();examined=issues.length;
-    message('notice',kind==='demo'?'Fictional issues for practice. The demo works offline.':'Replay · 30 Dec 2026. Simplified issues from the original shortlist. Try Advanced + Frontend, then Matching only. Open a snapshot to see what changed.');
+    listNotice=kind==='demo'?'Fictional issues for practice. The demo works offline.':'Replay · 30 Dec 2026. Simplified issues from the original shortlist. Try Advanced + Frontend, then Matching only. Open a snapshot to see what changed.';
     render();return;
   }
   const jobs=kind==='saved'?saved.map(s=>({...core.parseTarget(s.key),saved:s})):
@@ -1690,7 +1691,7 @@ async function loadBatch(jobs,id=epoch) {
     if(job.saved && !saved.some(s=>s.key===job.saved.key))continue;
     examined+=v.total;merge(v.items);
     if(v.next)pages.push({...job,page:job.page+1});
-    if(v.partial || v.capped)message('notice',v.partial?'GitHub returned a partial search. Narrow by language or retry.':'GitHub’s search limit was reached. Try a narrower language.');
+    if(v.partial || v.capped)listNotice=v.partial?'GitHub returned a partial search. Narrow by language or retry.':'GitHub’s search limit was reached. Try a narrower language.';
     if(job.saved) {
       const item=v.items[0], state=rules.assess(item);
       if(job.saved.state!==state.code) item.changed='Changed since saving: '+state.label;
@@ -1855,6 +1856,10 @@ function render(){
   const active=core.hasProfile(profile);
   const all=core.filterIssues(issues,options({exact:false}));
   visible=exact?all.filter(i=>i.exactMatch || ($('unknown').checked && i.level==='unknown' && i.categoryMatch)):all;
+  if(hiddenCheck && (!decisions.has(hiddenCheck.key) || visible.some(i=>i.key===hiddenCheck.key) ||
+      (mode==='saved' && !saved.some(s=>s.key===hiddenCheck.key))))hiddenCheck=null;
+  const notice=[listNotice,hiddenCheck?.text].filter(Boolean).join(' ');
+  if($('notice').textContent!==notice)message('notice',notice);
   // Keep an explicit blocker below viable suggestions. It remains inspectable.
   if($('sort').value==='fit')visible.sort((a,b)=>Number(stateFor(a).stop)-Number(stateFor(b).stop));
   const left=issues.filter(x=>x.state==='open'&&!x.assignees.length).length;
@@ -1953,8 +1958,9 @@ async function inspect(item, force=false) {
     issues=issues.filter(i=>i.key!==latest.key);
     if(latest.state==='open'||mode==='saved')issues.push(latest);
     rememberCheck(latest,decision);
+    const why=latest.state==='closed' && mode!=='saved'?'This issue is outside the open issue list.':'This issue is outside your current filters.';
+    hiddenCheck={key:latest.key,text:latest.repo+' #'+latest.number+' · '+decision.label+'. '+why};
     render();
-    if(!visible.some(i=>i.key===latest.key)) message('notice','#'+latest.number+' · '+decision.label+'. This issue is outside your current filters or is closed.');
     showPlan(core.profileFit(latest,profile),decision);
   }catch(err){
     if(task.signal.aborted||selected!==item.key||dialogMode!=='issue')return;

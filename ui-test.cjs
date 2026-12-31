@@ -148,6 +148,27 @@ test('pasted issue URL checks the specific number even when excluded by default 
   assert.doesNotMatch(e.plan.text,/Suggested comment/);assert.match(e.issues.text,/Fix bug 1/);
   assert.match(e.notice.textContent,/outside your current filters/);
   e.workTitle.focused=false;e.close.click();assert(e.workTitle.focused);
+  e.unassigned.checked=false;e.unassigned.onchange();
+  assert.match(e.issues.text,/Assigned to @alice/);assert(e.notice.hidden);
+});
+test('revealing a triage hold clears the filter notice and keeps the search warning',async()=>{
+  const issue=raw(1,{labels:['triage-needed']});
+  const e=setup(url=>{
+    if(url.includes('/search/issues'))return reply({items:[{...raw(),repository_url:'https://api.github.com/repos/a/b'}],total_count:1,incomplete_results:true});
+    if(url.endsWith('/repos/a/b'))return repoReply();
+    if(url.includes('/timeline'))return reply([]);
+    if(url.includes('/community'))return reply({});
+    return reply(issue);
+  });
+  e.discover.click();await e.submitForm.click();
+  assert.match(e.notice.textContent,/partial search/);
+  await e.issues.button(/Check issue/).click();e.close.click();
+  assert.match(e.notice.textContent,/outside your current filters/);
+  assert.match(e.notice.textContent,/partial search/);
+  e.hideBlocked.checked=false;e.hideBlocked.onchange();
+  assert.match(e.issues.text,/On hold/);
+  assert.doesNotMatch(e.notice.textContent,/outside your current filters/);
+  assert.match(e.notice.textContent,/partial search/);
 });
 test('an older response cannot replace the active project',async()=>{
   let release;const slow=new Promise(resolve=>{release=resolve;});
