@@ -18,7 +18,7 @@ flowchart TD
     B --> K["Check selected issue"]
     J --> K
     K --> L["Read discussion and PRs"]
-    K --> M["Check contribution guide"]
+    K --> M["Check guide and repository status"]
     L --> N["Decide next action"]
     M --> N
     N --> O["Report or checklist"]
@@ -28,7 +28,7 @@ flowchart TD
 | --- | --- |
 | [core.js](../core.js) | Parse URLs, normalise issues, extract evidence, match preferences, build Markdown. |
 | [readiness.js](../readiness.js) | Interpret assignment, policy, PRs, claims and explicit restrictions independently of rank. |
-| [github.js](../github.js) | Read public data, handle timeouts and rate limits, check for missing pages and cache guides. |
+| [github.js](../github.js) | Read public data, handle timeouts and rate limits, check for missing pages and cache guides and repository status. |
 | [sources.js](../sources.js) | Resolve issue mentions to checked repository paths and link to guide sections at a specific commit. |
 | [app.js](../app.js) | Manage the screen, filters, local storage, demos, clipboard, downloads and cancellation. |
 | [template.html](../template.html), [styles.css](../styles.css) | Accessible page structure and responsive styling. |
@@ -71,7 +71,11 @@ Explicit experience labels such as Medium take precedence over general starter l
 
 ## Checks and their limits
 
-A fresh check fetches the current issue and reads the [timeline](https://docs.github.com/en/rest/issues/timeline) and contribution guide. A recent report may be reused for 30 seconds, and guides for five minutes. **Recheck now** bypasses both. At most 100 timeline events are examined. Missing comments, a truncated response or a changed guide prevent a positive eligibility result. An explicit stop can still be shown with a warning about the missing data.
+A fresh check fetches the current issue, then reads the [timeline](https://docs.github.com/en/rest/issues/timeline), contribution guide and [repository metadata](https://docs.github.com/en/rest/repos/repos#get-a-repository) in parallel. This takes up to four requests, separate from loading the issue list. Browsing a list never requests metadata for every result. Reports can be reused for 30 seconds. Guide and status lookups can be reused for five minutes per project. **Recheck now** bypasses these caches.
+
+[Archived repositories are read-only](https://docs.github.com/en/repositories/archiving-a-github-repository/archiving-repositories). The app offers a report when a repository is archived, disabled or has GitHub Issues switched off. It warns on other cards from the same project and skips those cards when suggesting another issue. A later verified change clears that warning. The repository link shows the last push date in UTC when available. A push can come from another branch or automation. The date never affects fit or permission to start.
+
+At most 100 timeline events are examined. Missing comments, a truncated response, a changed guide or unverified repository settings prevent a positive eligibility result. An explicit stop can still appear alongside a warning about missing data. If GitHub cannot supply the issue itself, the check ends with a retry option.
 
 The code compares reviewed guide file revisions before using project-specific assignment instructions. The rules refer to these snapshots.
 
@@ -84,6 +88,8 @@ The code compares reviewed guide file revisions before using project-specific as
 - [RepoScout](https://github.com/V-Vekaria/RepoScout/blob/514e93163ea2c1564129a061d47bdf8f63fc5225/CONTRIBUTING.md#L3) asks for a proposal and maintainer confirmation.
 
 A **possible claim** is a reason to check the discussion. It is not an assignment. RepoScout looks for self-assignment commands on their own line, explicit requests and statements about work or a prepared patch. It ignores common code examples and quotes. A withdrawal, unassignment event or named expiration clears only the relevant person's earlier request. Check the source comment before deciding whether to move on. The parser can miss expressions in other languages or mistake discussion for intent.
+
+An update such as “I can’t work on this until Friday” keeps the earlier claim visible. An explicit withdrawal such as “Please unassign me” can still clear it. Direct requests in the issue or from maintainers to leave a task unassigned take precedence. A `triage-needed` label also puts work on hold. An `automated-triage` label alone does not.
 
 For other projects, inspect the linked contribution guide manually. RepoScout does not know your identity, assignment quota or eligibility. Some PRs and claims have no visible reference in the issue timeline. A reference may cover only part of a task. Confirm scope with the maintainer.
 

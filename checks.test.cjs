@@ -6,7 +6,8 @@ const raw={number:25,title:'Refine the popup',body:'Improve keyboard navigation 
   labels:['ready-for-contribution'],user:{login:'vib3withsimran'},comments:0,assignees:[]};
 const issue=(changes={},repo=known)=>core.normalize([{...raw,...changes}],Date.now(),repo,true)[0];
 const guide={sha:rules.RULES[known.toLowerCase()].sha,url:'https://github.com/'+known+'/blob/main/CONTRIBUTING.md'};
-const full={guide,events:[],checked:1780000000000};
+const full={guide,events:[],checked:1780000000000,repository:{state:'open'}};
+const metadata={full_name:known,archived:false,disabled:false,has_issues:true,pushed_at:'2026-12-27T19:15:00Z'};
 const reply=(data,status=200,headers={})=>({ok:status===200,status,headers:{get:key=>headers[key]??null},json:async()=>data});
 const comment=(login,body,extra={})=>({event:'commented',user:{login},body,html_url:'https://github.com/'+known+'/issues/25#issuecomment-1',...extra});
 const pr=(state='open',merged_at=null)=>({event:'cross-referenced',source:{issue:{
@@ -88,6 +89,19 @@ test('triage and progress variants are hidden, their reasons remain inspectable'
     assert(rules.assess(x,full).stop);
   }
   assert(issue({title:'[WIP] refactor'}).blocked);
+});
+test('triage-needed is a hold even with a strong match, unlike automatic or finished triage',()=>{
+  for(const label of ['triage-needed','Triage Needed','triage_needed']){
+    const x=issue({labels:[...raw.labels,label]});
+    assert(core.profileFit(x,{interest:'frontend'}).exactMatch);
+    assert.equal(core.filterIssues([x]).length,0);
+    assert.equal(core.filterIssues([x],{hideBlocked:false}).length,1);
+    assert.equal(rules.assess(x,full).code,'blocked');
+    assert.equal(rules.assess(x,full).draft,'');
+  }
+  for(const label of ['automated-triage','no triage needed','triage-not-needed','triage-complete']){
+    assert.equal(issue({labels:[label]}).blocked,false);
+  }
 });
 test('priority and size are not experience evidence and explicit difficulty outranks starter labels',()=>{
   assert.equal(issue({labels:['priority:medium','size:hard']}).level,'unknown');
@@ -193,23 +207,111 @@ test('project discovery uses public issue search, detects partial results, never
   const r=await api.discover('C++');assert.equal(r.items[0].repo,'foo/bar');assert(r.partial&&r.next);
   await assert.rejects(api.discover('python org:test'),/single programming language/);
 });
-test('fresh issue checks ignore cached issue state, reuse guides briefly and support forced refresh',async()=>{
-  let guides=0,reads=0;
+test('fresh issue checks always read issue state, reuse metadata and guides, and support forced refresh',async()=>{
+  let guides=0,reads=0,repos=0;
   const api=client(async url=>{
+    if(url.toLowerCase().endsWith('/'+known.toLowerCase())){repos++;return reply(metadata);}
     if(url.includes('/contents/')){guides++;return reply({sha:guide.sha,html_url:guide.url});}
     if(url.includes('/timeline'))return reply([]);
     reads++;return reply(reads===1?raw:{...raw,assignees:[{login:'other'}]});
   });
   assert.equal((await api.check(known,25)).decision.code,'request');
-  assert.equal((await api.check(known,25)).decision.code,'assigned');
-  assert.equal(guides,1);await api.check(known,25,undefined,true);
-  assert.equal(guides,2);assert.equal(reads,3);
+  assert.equal((await api.check(known.toLowerCase(),25)).decision.code,'assigned');
+  assert.equal(guides,1);assert.equal(repos,1);await api.check(known,25,undefined,true);
+  assert.equal(guides,2);assert.equal(reads,3);assert.equal(repos,2);
 });
 test('missing discussion pages and failed APIs yield an incomplete report',async()=>{
   for(const thread of [reply({},403),reply([],200,{link:'<next>; rel="next"'}),reply([])]){
-    const api=client(async url=>url.includes('/timeline')?thread:url.includes('/contents/')?reply({sha:guide.sha,html_url:guide.url}):reply({...raw,comments:1}));
+    const api=client(async url=>url.endsWith('/'+known)?reply(metadata):url.includes('/timeline')?thread:url.includes('/contents/')?reply({sha:guide.sha,html_url:guide.url}):reply({...raw,comments:1}));
     const d=(await api.check(known,25)).decision;
     assert.equal(d.code,'partial');assert(d.stop&&d.problems.length);assert.equal(d.draft,'');
+  }
+});
+function statusClient(repository,{thread=reply([]),policy=reply({sha:guide.sha,html_url:guide.url}),item=raw}={}){
+  return client(async (url,opts)=>{
+    if(url==='https://api.github.com/repos/'+known){
+      assert.equal(opts.credentials,'omit');assert.equal(opts.referrerPolicy,'no-referrer');
+      return repository();
+    }
+    if(url.endsWith('/issues/25'))return reply(item);
+    if(url.endsWith('/timeline?per_page=100'))return thread;
+    if(url.endsWith('/contents/CONTRIBUTING.md'))return policy;
+    throw Error('Unexpected request');
+  });
+}
+test('archived, disabled and issues-off repositories never offer a claim or implementation',async()=>{
+  for(const [flags,code] of [[{archived:true},'archived'],[{disabled:true},'disabled'],[{has_issues:false},'issues-off']]){
+    for(const options of [{},{thread:reply([pr()])},{thread:reply({},403),policy:reply({},404)}]){
+      const api=statusClient(()=>reply({...metadata,...flags}),options);
+      const {item,decision:d}=await api.check(known,25);
+      assert.equal(d.code,code);assert(d.stop);assert.equal(d.draft,'');
+      const match=core.profileFit(item,{interest:'frontend',skills:'React'});
+      assert(match.exactMatch);
+      const md=core.checklist(match,known,d);
+      assert.match(md,/Pause here/);assert(md.includes('https://github.com/'+known));
+      assert.doesNotMatch(md,/Suggested comment|After approval|Before starting|\/assign/);
+    }
+  }
+});
+test('unverified or mismatched repository metadata blocks positive results and preserves known stops',async()=>{
+  for(const response of [reply(null),reply({},403),reply({},404),reply({},429),reply({...metadata,archived:'false'}),
+    reply({...metadata,disabled:undefined}),reply({...metadata,has_issues:undefined}),reply({...metadata,full_name:'other/repo'})]){
+    const {decision:d}=await statusClient(()=>response).check(known,25);
+    assert.equal(d.code,'partial');assert(d.stop&&!d.draft);assert.match(d.problems.join(' '),/Repository status/);
+  }
+  const conflict=await statusClient(()=>reply({},403),{thread:reply([comment('alice','/claim')])}).check(known,25);
+  assert.equal(conflict.decision.code,'claim');assert.match(conflict.decision.problems.join(' '),/rate-limited/);
+  const archived=await statusClient(()=>reply({full_name:known,archived:true})).check(known,25);
+  assert.equal(archived.decision.code,'archived');
+});
+test('failed forced checks cannot silently reuse an older positive repository result',async()=>{
+  const queue=[reply(metadata),reply({},429),reply({...metadata,archived:true}),reply(metadata)];
+  const api=statusClient(()=>queue.shift());
+  for(const [force,code] of [[false,'request'],[true,'partial'],[false,'archived'],[false,'archived'],[true,'request']]){
+    assert.equal((await api.check(known,25,undefined,force)).decision.code,code);
+  }
+  assert.equal(queue.length,0);
+});
+test('repository metadata expires at five minutes and stays isolated by project',async t=>{
+  let now=Date.now(),reads=0;
+  t.mock.method(Date,'now',()=>now);
+  const api=client(async url=>{
+    const name=url.includes('/repos/x/a')?'x/a':'x/b';
+    if(url.endsWith('/repos/'+name)){
+      reads++;
+      return reply({...metadata,full_name:name,archived:name==='x/b'||reads===3});
+    }
+    if(url.includes('/timeline'))return reply([]);
+    if(url.includes('/community'))return reply({files:{contributing:{html_url:'https://github.com/'+name+'/blob/main/CONTRIBUTING.md'}}});
+    return reply(raw);
+  });
+  assert.equal((await api.check('x/a',25)).decision.code,'review');
+  assert.equal((await api.check('x/b',25)).decision.code,'archived');
+  now+=299999;
+  assert.equal((await api.check('x/a',25)).decision.code,'review');assert.equal(reads,2);
+  now++;
+  assert.equal((await api.check('x/a',25)).decision.code,'archived');assert.equal(reads,3);
+});
+test('an aborted response cannot replace the repository status for a later check',async()=>{
+  const controller=new AbortController();
+  let finish,started;
+  const pending=new Promise(resolve=>{finish=resolve;});
+  const ready=new Promise(resolve=>{started=resolve;});
+  const api=statusClient(()=>{started();return controller.signal.aborted?reply({...metadata,archived:true}):pending;});
+  const first=api.check(known,25,controller.signal);
+  await ready;controller.abort();
+  assert.equal((await api.check(known,25)).decision.code,'archived');
+  finish(reply(metadata));
+  await assert.rejects(first,{name:'AbortError'});
+  assert.equal((await api.check(known,25)).decision.code,'archived');
+});
+test('last push is optional context and never a scoring or permission signal',async()=>{
+  for(const pushed_at of [null,'unavailable','2010-01-02T00:01:00Z']){
+    const {item,decision:d}=await statusClient(()=>reply({...metadata,pushed_at})).check(known,25);
+    assert.equal(d.code,'request');assert.equal(item.score,issue().score);
+    const md=core.checklist(item,known,d);
+    if(pushed_at?.startsWith('2010'))assert.match(md,/last push 2010-01-02 UTC/i);
+    else assert.doesNotMatch(md,/last push|Invalid Date/i);
   }
 });
 test('rate limits, missing resources, wrong issue IDs, PRs and network failures surface actionable errors',async()=>{
@@ -268,6 +370,41 @@ test('bot chatter, quoted withdrawals and unrelated third-party commands cannot 
   assert.deepEqual(rules.history(events).claims.map(x=>x.user.login),['dev']);
   events.push({event:'unassigned',assignee:{login:'Dev'}});
   assert.equal(claimReport(events).code,'request');
+});
+test('a temporary delay keeps the original claim and its evidence until a real release',()=>{
+  const original=comment('Dev','/claim');
+  for(const body of ["I can't work on this until Friday.","I'm unable to work on it this week.",
+    'I won’t be able to work on this issue today.','I can’t work on this for a few days.',
+    "I can't work on this right now, but I'll resume tomorrow.","I can't work on this.\nI'll be back Monday.",
+    'I can’t work on this\nuntil my build passes.','I’m stepping away from this issue for the weekend.',
+    'If I cannot work on this, I will let you know.']){
+    const events=[original,comment('dev',body,{html_url:original.html_url+'2'})];
+    const d=claimReport(events);
+    assert.equal(d.code,'claim',body);assert.equal(d.draft,'');
+    assert(d.links.some(l=>l.url===original.html_url));
+    assert.equal(claimReport([...events,comment('dev','/unassign')]).code,'request');
+  }
+  for(const body of ["I can't work on this anymore.",'I cannot work on it.','I can no longer work on this issue.',
+    "I can't work on this today. Please unassign me.",'I am stepping away from this issue.']){
+    assert.equal(claimReport([original,comment('dev',body)]).code,'request',body);
+  }
+});
+test('direct instructions to keep a task unassigned override labels and claims',()=>{
+  for(const body of ['Please leave this issue unassigned.','Keep this unassigned for discussion.',
+    'Please keep it unassigned.','Leave this task unassigned until triage.','Please do not start working on this.']){
+    const restriction=comment('maintainer',body,{author_association:'MEMBER'});
+    const d=claimReport([comment('other','/claim'),restriction]);
+    assert.equal(d.code,'restricted',body);assert(d.links.some(l=>l.name==='Maintainer comment'));
+    assert.equal(claimReport([],{body}).code,'restricted',body);
+    assert.equal(d.draft,'');assert(d.stop);
+  }
+  for(const body of ["Don't leave this issue unassigned.",'Do not keep it unassigned.',
+    'Can I leave this issue unassigned?', 'Please keep the other issue unassigned.', '> Please keep this issue unassigned.']){
+    assert.equal(claimReport([],{body}).code,'request',body);
+  }
+  assert.equal(claimReport([comment('visitor','Leave this issue unassigned.')]).code,'request');
+  assert.equal(claimReport([],{body:'Please do not \x60claim\x60 this issue.'}).code,'restricted');
+  assert.equal(claimReport([],{body:'~~~\nLeave this issue unassigned.\n~~~'}).code,'request');
 });
 test('a claim never overrides an assignment, project restriction, missing approval or PR',()=>{
   const events=[comment('dev','/claim')];

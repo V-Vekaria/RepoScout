@@ -49,7 +49,8 @@ function normalize(raw, now = Date.now(), repo = '', includeClosed = false) {
     const starter = label(/\b(good first issue|beginner|first timers?|easy|newcomer)\b/);
     const help = label(/\b(help wanted|up for grabs|contributions? welcome|ready for contribution)\b/);
     const progress = /^\s*\[wip\]/i.test(x.title || '') || label(/\b(in progress|in review|wip|claimed|work in progress|pr pending)\b/);
-    const blocked = !!x.locked || progress || label(/\b(blocked|duplicate|wontfix|won.t fix|needs? triage|awaiting triage|pending triage|invalid|on hold|needs? decision|not planned)\b/);
+    const blocked = !!x.locked || progress || names.includes('triage needed') ||
+      label(/\b(blocked|duplicate|wontfix|won.t fix|needs? triage|awaiting triage|pending triage|invalid|on hold|needs? decision|not planned)\b/);
     const docs = label(/\bdocs?\b|\bdocumentation\b/);
     const body = String(x.body || ''), title = String(x.title || 'Untitled');
     const reasons = [], points = [];

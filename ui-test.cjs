@@ -50,11 +50,13 @@ function setup(request=async()=>{throw Error('unexpected network request');},sto
 const raw=(n=1,patch={})=>({number:n,title:'Fix bug '+n,labels:[],body:'Update the React interface.',state:'open',assignees:[],...patch});
 const reply=(data,status=200,link='')=>({ok:status===200,status,json:async()=>data,headers:{get:k=>k==='link'?link:''}});
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
+const repoReply=(full_name='a/b',other={})=>reply({full_name,archived:false,disabled:false,has_issues:true,...other});
 
 test('source links are opt-in and reach the visible plan and copied checklist',async()=>{
   const sha='a'.repeat(40),treeId='b'.repeat(40),fileId='c'.repeat(40);
   const data=raw(1,{body:'Update the popup in app.js.'});
   const e=setup(url=>{
+    if(url.endsWith('/repos/a/b'))return repoReply();
     if(url.includes('/timeline'))return reply([]);
     if(url.includes('/community'))return reply({files:{contributing:{html_url:'https://github.com/a/b/blob/main/CONTRIBUTING.md'}}});
     if(url.endsWith('/commits?per_page=1'))return reply([{sha,commit:{tree:{sha:treeId}}}]);
@@ -71,13 +73,13 @@ test('source links are opt-in and reach the visible plan and copied checklist',a
 });
 test('PR references permit source comparison without a claim or starting checklist',async()=>{
   const source={issue:{pull_request:{},state:'open',html_url:'https://github.com/a/b/pull/5',title:'Example usage'}};
-  const e=setup(url=>url.includes('/timeline')?reply([{event:'cross-referenced',source}]):url.includes('/community')?reply({}):
+  const e=setup(url=>url.endsWith('/repos/a/b')?repoReply():url.includes('/timeline')?reply([{event:'cross-referenced',source}]):url.includes('/community')?reply({}):
     url.endsWith('/1')?reply(raw()):reply([raw()]));
   await e.submit('a/b#1');await tick();assert.match(e.plan.text,/Find files and setup/);
   assert.match(e.plan.text,/Download report/);assert.doesNotMatch(e.plan.text,/After approval|Suggested comment/);
 });
 test('closed and demo issues do not offer source requests',async()=>{
-  const e=setup(url=>url.includes('/timeline')?reply([]):url.includes('/community')?reply({}):
+  const e=setup(url=>url.endsWith('/repos/a/b')?repoReply():url.includes('/timeline')?reply([]):url.includes('/community')?reply({}):
     url.endsWith('/1')?reply(raw(1,{state:'closed'})):reply([]));
   await e.submit('a/b#1');await tick();assert.doesNotMatch(e.plan.text,/Find files and setup/);
   e.close.click();e.demo.click();await e.issues.button(/Build checklist/).click();
@@ -109,18 +111,18 @@ test('four-case replay switches from ranking to zero to one match without changi
   assert.equal(e.results.textContent,'4 of 4 issues');assert.match(e.issues.children[0].text,/#25/);
   e.strict.click();assert.match(e.issues.text,/No matching issues/);
   assert.match(e.issues.text,/2 unknown/);assert.match(e.issues.text,/2 intermediate/);
-  e.issues.button(/Include unknown/).click();assert.equal(e.results.textContent,'1 of 4 eligible');
+  e.issues.button(/Include unknown/).click();assert.equal(e.results.textContent,'Profile matches · 1 of 4');
   assert.equal(e.strict.textContent,'Matching only (1)');assert.equal(e.experience.value,'advanced');
   e.set('sort','recent');assert.equal(e.issues.children.length,1);assert.match(e.issues.text,/#25/);
   await e.issues.button(/View snapshot/).click();assert.match(e.plan.text,/Related PR #30/);
   assert.doesNotMatch(e.plan.text,/After approval/);assert.equal(e.requests.length,0);
-  e.close.click();e.set('interest','ai');assert.equal(e.results.textContent,'0 of 4 eligible');
+  e.close.click();e.set('interest','ai');assert.equal(e.results.textContent,'Profile matches · 0 of 4');
 });
 test('choosing matching mode without a profile prompts once and applies it on confirmation',()=>{
   const e=setup();e.demo.click();e.strict.click();assert(e.modal.open);
   e.submitForm.click();assert(!e.formError.hidden);
   e.set('interest','frontend');e.submitForm.click();assert(!e.modal.open);
-  assert.equal(e.strict.attributes['aria-pressed'],'true');assert.equal(e.results.textContent,'1 of 4 eligible');
+  assert.equal(e.strict.attributes['aria-pressed'],'true');assert.equal(e.results.textContent,'Profile matches · 1 of 4');
   e.resetProfile.click();assert.equal(e.results.textContent,'4 of 6 issues');
 });
 test('tour controls navigate to a source-linked restriction and offline replay',()=>{
@@ -139,13 +141,34 @@ test('issue-list URL loads real repository path and no PRs, appends more pages w
   assert(!e.more.children.length);assert(e.issues.flat.some(n=>n.href?.endsWith('/issues/2')));
 });
 test('pasted issue URL checks the specific number even when excluded by default filters',async()=>{
-  const e=setup(async url=>url.includes('/timeline')?reply([]):url.endsWith('/issues/42')?
+  const e=setup(async url=>url.endsWith('/repos/a/b')?repoReply():url.includes('/timeline')?reply([]):url.endsWith('/issues/42')?
     reply(raw(42,{assignee:{login:'alice'}})):url.includes('/community')?reply({}):reply([raw(1)]));
   await e.submit('https://github.com/a/b/issues/42');await tick();
   assert.equal(e.dialogTitle.textContent,'a/b #42');assert.match(e.plan.text,/Assigned to @alice/);
   assert.doesNotMatch(e.plan.text,/Suggested comment/);assert.match(e.issues.text,/Fix bug 1/);
   assert.match(e.notice.textContent,/outside your current filters/);
   e.workTitle.focused=false;e.close.click();assert(e.workTitle.focused);
+  e.unassigned.checked=false;e.unassigned.onchange();
+  assert.match(e.issues.text,/Assigned to @alice/);assert(e.notice.hidden);
+});
+test('revealing a triage hold clears the filter notice and keeps the search warning',async()=>{
+  const issue=raw(1,{labels:['triage-needed']});
+  const e=setup(url=>{
+    if(url.includes('/search/issues'))return reply({items:[{...raw(),repository_url:'https://api.github.com/repos/a/b'}],total_count:1,incomplete_results:true});
+    if(url.endsWith('/repos/a/b'))return repoReply();
+    if(url.includes('/timeline'))return reply([]);
+    if(url.includes('/community'))return reply({});
+    return reply(issue);
+  });
+  e.discover.click();await e.submitForm.click();
+  assert.match(e.notice.textContent,/partial search/);
+  await e.issues.button(/Check issue/).click();e.close.click();
+  assert.match(e.notice.textContent,/outside your current filters/);
+  assert.match(e.notice.textContent,/partial search/);
+  e.hideBlocked.checked=false;e.hideBlocked.onchange();
+  assert.match(e.issues.text,/On hold/);
+  assert.doesNotMatch(e.notice.textContent,/outside your current filters/);
+  assert.match(e.notice.textContent,/partial search/);
 });
 test('an older response cannot replace the active project',async()=>{
   let release;const slow=new Promise(resolve=>{release=resolve;});
@@ -202,7 +225,7 @@ test('failure to read storage does not prevent an offline demo or profile change
   assert.match(e.issues.children[0].text,/Improve error message/);
 });
 test('closing a live check restores keyboard focus to the new button, including expanded results',async()=>{
-  const e=setup(url=>url.includes('/timeline')?reply([]):url.includes('/community')?
+  const e=setup(url=>url.endsWith('/repos/a/b')?repoReply():url.includes('/timeline')?reply([]):url.includes('/community')?
     reply({files:{contributing:{html_url:'https://github.com/a/b/blob/main/CONTRIBUTING.md'}}}):
     url.endsWith('/1')?reply(raw()):reply([raw(1),raw(2),raw(3),raw(4)]));
   e.compare.click();e.repos.value='a/b';await e.submitForm.click();
@@ -214,7 +237,7 @@ test('closing a live check restores keyboard focus to the new button, including 
 });
 test('the packaged app suppresses a conflicting draft and links the right claim',async()=>{
   const target='https://github.com/a/b/issues/1#issuecomment-22';
-  const e=setup(url=>url.includes('/timeline')?reply([{event:'commented',body:'/claim',user:{login:'dev'},html_url:target}]):
+  const e=setup(url=>url.endsWith('/repos/a/b')?repoReply():url.includes('/timeline')?reply([{event:'commented',body:'/claim',user:{login:'dev'},html_url:target}]):
     url.includes('/community')?reply({files:{contributing:{html_url:'https://github.com/a/b/blob/main/CONTRIBUTING.md'}}}):
     url.endsWith('/1')?reply(raw(1,{comments:1})):reply([raw()]));
   await e.submit('a/b#1');await tick();
@@ -225,7 +248,7 @@ test('the packaged app suppresses a conflicting draft and links the right claim'
 test('the packaged TypeScript report only offers a plan after a milestone is verified',async()=>{
   const rules=require('./readiness.js');
   let item=raw(1,{milestone:null});
-  const e=setup(url=>url.includes('/timeline')?reply([]):url.includes('/contents/')?
+  const e=setup(url=>url.endsWith('/repos/microsoft/TypeScript')?repoReply('microsoft/TypeScript'):url.includes('/timeline')?reply([]):url.includes('/contents/')?
     reply({sha:rules.RULES['microsoft/typescript'].sha,html_url:'https://github.com/microsoft/TypeScript/blob/main/CONTRIBUTING.md'}):
     url.endsWith('/1')?reply(item):reply([item]));
   await e.submit('microsoft/TypeScript#1');await tick();assert.match(e.plan.text,/Needs a milestone/);
@@ -233,4 +256,58 @@ test('the packaged TypeScript report only offers a plan after a milestone is ver
   assert.match(e.plan.text,/Review milestone/);
   await e.plan.button(/Copy Markdown/).click();assert.match(e.copied,/Do not request assignment/);
   assert.doesNotMatch(e.copied,/Suggested comment|Confirm with maintainers/);
+});
+
+function availabilityFixture(status) {
+  return setup(url=>{
+    const repo=url.includes('/repos/a/b')?'a/b':'c/d';
+    if(url.endsWith('/repos/'+repo))return status(repo);
+    if(url.includes('/community'))return reply({files:{contributing:{html_url:'https://github.com/'+repo+'/blob/main/CONTRIBUTING.md'}}});
+    if(url.includes('/timeline'))return reply([]);
+    if(url.endsWith('/1'))return reply(raw(1));
+    if(url.endsWith('/2'))return reply(raw(2));
+    return reply([raw(1),raw(2)]);
+  });
+}
+test('repository stops apply to sibling issues and displace recent checklists until a fresh check',async()=>{
+  let archived=false;
+  const e=availabilityFixture(repo=>repoReply(repo,{archived,pushed_at:'2025-08-04T10:11:12Z'}));
+  const check=n=>e.issues.flat.find(x=>x.dataset.issueKey==='a/b#'+n).click();
+  await e.submit('a/b');
+  assert.equal(e.requests.length,1);
+  e.set('interest','frontend');e.strict.click();
+  assert.equal(e.results.textContent,'Profile matches · 2 of 2');
+  await check(1);assert.match(e.plan.text,/last push 2025-08-04 UTC/);assert.match(e.plan.text,/Download checklist/);
+  e.close.click();await check(2);
+  assert.equal(e.requests.filter(s=>s.endsWith('/repos/a/b')).length,1);
+  archived=true;await e.plan.button(/Recheck now/).click();
+  assert.match(e.plan.text,/Repository archived/);assert.match(e.plan.text,/Find another project/);
+  assert.doesNotMatch(e.plan.text,/Check another|Download checklist|Suggested comment|Find files and setup/);
+  assert.equal(e.issues.flat.filter(n=>n.textContent==='Repository archived').length,2);
+  assert.equal(e.results.textContent,'Profile matches · 2 of 2');
+  e.close.click();await check(1);
+  await e.plan.button(/Copy Markdown/).click();
+  assert.match(e.copied,/Repository archived/);assert.match(e.copied,/Pause here/);
+  assert.match(e.copied,/last push 2025-08-04 UTC/);assert.doesNotMatch(e.copied,/Before starting/);
+  archived=false;await e.plan.button(/Recheck now/).click();
+  assert.match(e.plan.text,/Download checklist/);assert.doesNotMatch(e.issues.text,/Repository archived/);
+});
+test('a project pause redirects suggestions to a different repository only',async()=>{
+  const e=availabilityFixture(repo=>repoReply(repo,{disabled:repo==='a/b'}));
+  e.compare.click();e.repos.value='a/b, c/d';await e.submitForm.click();
+  assert.equal(e.requests.length,2);
+  await e.issues.flat.find(x=>x.dataset.issueKey==='a/b#1').click();
+  assert.match(e.plan.text,/Repository disabled/);
+  await e.plan.button(/Check another · c\/d/).click();
+  assert.match(e.plan.text,/Download checklist/);assert.doesNotMatch(e.plan.text,/disabled/);
+});
+test('rate-limited status checks keep reports usable and recover after retry',async()=>{
+  let limited=true;
+  const e=availabilityFixture(repo=>limited?reply({},429):repoReply(repo));
+  await e.submit('a/b#1');await tick();
+  assert.match(e.plan.text,/Verify on GitHub/);assert.match(e.plan.text,/rate-limited/);
+  assert(e.plan.flat.some(n=>n.href==='https://github.com/a/b'));
+  assert.doesNotMatch(e.plan.text,/Suggested comment|Download checklist/);
+  limited=false;await e.plan.button(/Recheck now/).click();
+  assert.match(e.plan.text,/Download checklist/);
 });

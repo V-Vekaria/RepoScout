@@ -1,4 +1,4 @@
-# Verification · 30 December 2026
+# Verification · 31 December 2026
 
 The release targets one decision. Can a contributor spot a relevant issue that is still appropriate to pursue? These checks cover known errors and implementation behaviour. Contributor accuracy, time saved and willingness to pay are unmeasured.
 
@@ -50,7 +50,7 @@ We retrieved ten recently updated open issues per repository with GitHub issue s
 | [Next.js](https://github.com/vercel/next.js/issues) | 102959, 92767, 104016, 104012, 102079, 103767, 100179, 103967, 63201, 103952 |
 | [Grafana](https://github.com/grafana/grafana/issues) | 141102, 141381, 141174, 141374, 141370, 112165, 90447, 141360, 141357, 132334 |
 
-The default filters excluded 18 assigned issues and 13 more flagged for triage. Of the remaining 29, three met their assigned profile. Each had supporting evidence. The other 26 did not pass Matching only. Unchecked items did not generate claim drafts. This was a mechanical check using issue records. It did not inspect each timeline or independently validate fit labels.
+On 30 December, the default filters excluded 18 assigned issues and 13 more flagged for triage. Of the remaining 29, three met their assigned profile. Each had supporting evidence. The other 26 did not pass Matching only. Unchecked items did not generate claim drafts. This was a mechanical check using issue records. It did not inspect each timeline or independently validate fit labels.
 
 ## Repeatable tests
 
@@ -62,7 +62,7 @@ Testing also caught truncated mobile prompts, an incorrect match count after inc
 
 ## Claim and policy follow-up
 
-The suite now includes 63 tests. The [previous version](https://github.com/V-Vekaria/RepoScout/blob/514e93163ea2c1564129a061d47bdf8f63fc5225/readiness.js) flagged two of six hand-written self-claim comments. The updated parser flags all six. These are regression tests for phrases used in development, not an estimate of accuracy on unfamiliar issues. The suite also checks withdrawals, instructions in code examples, negation, unrelated work and project rules at different guide revisions.
+The claim and policy update brought the suite to 63 tests. The [previous version](https://github.com/V-Vekaria/RepoScout/blob/514e93163ea2c1564129a061d47bdf8f63fc5225/readiness.js) flagged two of six hand-written self-claim comments. The updated parser flags all six. These are regression tests for phrases used in development, not an estimate of accuracy on unfamiliar issues. The suite also checks withdrawals, instructions in code examples, negation, unrelated work and project rules at different guide revisions.
 
 Four public examples checked in Chrome on 30 December 2026 illustrate the different outcomes. The reports depend on current issue data and may change.
 
@@ -72,6 +72,14 @@ Four public examples checked in Chrome on 30 December 2026 illustrate the differ
 | [TypeScript #66123](https://github.com/microsoft/TypeScript/issues/66123) | No milestone. The report explained the requirement and offered no assignment draft. |
 | [CircuitVerse #8654](https://github.com/CircuitVerse/CircuitVerse/issues/8654) | Pending triage. The report put work on hold. |
 | [RepoScout #3](https://github.com/V-Vekaria/RepoScout/issues/3) | The checklist directed the contributor to propose an approach and wait for maintainer confirmation. |
+
+## Availability checks · 31 December
+
+The [prior rules](https://github.com/V-Vekaria/RepoScout/blob/580a61a31dc5dfdd1346cda37e98fa7942e5c9b5/core.js) missed the reversed label `triage-needed` in the saved VS Code 355171 record above. Rerunning the same 60 records now excludes 18 assigned issues and 14 more pending triage. Of the remaining 28, the same three meet the profile filters. The sample informed this fix and is now regression data.
+
+The [API tests](../checks.test.cjs) simulate projects that are archived, disabled, missing metadata or have Issues switched off. They verify that a high match never produces a claim in those cases. The [packaged tests](../ui-test.cjs) check cached reports, retries, the Markdown export and suggestions across projects. The [GitHub settings](https://docs.github.com/en/rest/repos/repos#get-a-repository) are read only when checking a specific issue.
+
+In Chrome, a live issue check on RepoScout showed the proposal rule and repository push date. The Markdown included two file links and two setup headings pinned to the checked revision. Two local examples used simulated GitHub responses. At 390 px the archived repository produced a report. At 320 px a temporary delay kept the original claim link. Neither report offered a suggested comment or required horizontal scrolling.
 
 ## What remains to validate
 

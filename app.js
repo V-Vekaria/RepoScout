@@ -63,8 +63,9 @@ if(window.matchMedia) {
 }
 let saved=bookmarks(), profile=core.normalizeProfile(read(PROFILE,{}));
 let mode='home', targets=[], issues=[], pages=[], failures=[], examined=0, exact=false, language='';
+let listNotice='', hiddenCheck=null;
 let epoch=0, busy=false, controller=null, inspection=null, selected=null, dialogMode='', typing, visible=[];
-const decisions=new Map();
+const decisions=new Map(), repositoryStops=new Map();
 const expandedRepos=new Set();
 const initialStates=new WeakMap();
 let wantExact=false;
@@ -193,7 +194,7 @@ $('how').onclick=()=>{
   for(const [title,copy] of [
     ['Explore or discover','Paste a public GitHub link, compare up to eight repositories, or search for unassigned issues with contribution labels. The demo works offline.'],
     ['Rank all or match only','Rank all scores every issue left by your filters. Matching only requires evidence for each selected field, including at least one listed skill. Unknown difficulty is optional. Best fit orders by score.'],
-    ['Check before starting','Open an issue to check assignment, recent discussion, related pull requests and project rules. A fit score estimates relevance. It cannot confirm availability, difficulty or eligibility.'],
+    ['Check before starting','Open an issue to check repository status, assignment, recent discussion, related pull requests and project rules. A fit score estimates relevance. It cannot confirm availability, difficulty or eligibility.'],
     ['Privacy and limits','This browser stores your profile and saved issue titles. Public lookups go to GitHub. A shared link contains repository names only. No account, tokens, tracking or automated comments. GitHub limits requests and some histories may be incomplete.']
   ])plan.append(el('h3','',title),el('p','',copy));
   plan.append(button('30-second tour',tour,'primary'),el('p'),link('Source code and scoring details',repoUrl('V-Vekaria/RepoScout')));
@@ -310,9 +311,9 @@ function merge(items) {
 }
 function start(kind,repos=[],lang='',focus=null,refresh=false) {
   const id=++epoch; controller?.abort();controller=new AbortController();inspection?.abort();
-  mode=kind;targets=repos;language=lang;issues=[];pages=[];failures=[];examined=0;decisions.clear();
+  mode=kind;targets=repos;language=lang;issues=[];pages=[];failures=[];examined=0;decisions.clear();repositoryStops.clear();
   if(!refresh){resetFilters();expandedRepos.clear();}
-  busy=false;message('notice','');$('workTitle').textContent={
+  busy=false;listNotice='';hiddenCheck=null;$('workTitle').textContent={
     demo:'Sample project',replay:'Four-issue replay',saved:'Saved issues',repo:repos[0],compare:'Compare repos',
     discover:lang?'Discover · '+lang:'Discover issues'
   }[mode];
@@ -321,7 +322,7 @@ function start(kind,repos=[],lang='',focus=null,refresh=false) {
   restoreFields();$('workTitle').focus({preventScroll:true});window.scrollTo(0,0);
   if(kind==='demo'||kind==='replay'){
     issues=kind==='demo'?demoItems():replayItems();examined=issues.length;
-    message('notice',kind==='demo'?'Fictional issues for practice. The demo works offline.':'Replay · 30 Dec 2026. Simplified issues from the original shortlist. Try Advanced + Frontend, then Matching only. Open a snapshot to see what changed.');
+    listNotice=kind==='demo'?'Fictional issues for practice. The demo works offline.':'Replay · 30 Dec 2026. Simplified issues from the original shortlist. Try Advanced + Frontend, then Matching only. Open a snapshot to see what changed.';
     render();return;
   }
   const jobs=kind==='saved'?saved.map(s=>({...core.parseTarget(s.key),saved:s})):
@@ -354,7 +355,7 @@ async function loadBatch(jobs,id=epoch) {
     if(job.saved && !saved.some(s=>s.key===job.saved.key))continue;
     examined+=v.total;merge(v.items);
     if(v.next)pages.push({...job,page:job.page+1});
-    if(v.partial || v.capped)message('notice',v.partial?'GitHub returned a partial search. Narrow by language or retry.':'GitHub’s search limit was reached. Try a narrower language.');
+    if(v.partial || v.capped)listNotice=v.partial?'GitHub returned a partial search. Narrow by language or retry.':'GitHub’s search limit was reached. Try a narrower language.';
     if(job.saved) {
       const item=v.items[0], state=rules.assess(item);
       if(job.saved.state!==state.code) item.changed='Changed since saving: '+state.label;
@@ -397,8 +398,24 @@ function explain(item,decision) {
   if(!item.sample) box.append(link('View source issue',rules.issueUrl(item)));
   return box;
 }
+function rememberCheck(item,decision) {
+  const id=item.repo.toLowerCase(), state=decision.repository?.state;
+  // Do not reopen another issue's cached checklist after the project changes.
+  for(const [key,prior] of decisions) {
+    if(key.startsWith(id+'#') && prior.repository?.state!==state)decisions.delete(key);
+  }
+  if(state && state!=='open'){
+    // Share the repository warning only. Other issues have their own timelines,
+    // source links and check times.
+    const {code,label,reason,tone,stop}=decision;
+    repositoryStops.set(id,{code,label,reason,tone,stop});
+  }else if(state)repositoryStops.delete(id);
+  decisions.set(item.key,decision);
+}
 function stateFor(item) {
   if(decisions.has(item.key))return decisions.get(item.key);
+  const paused=repositoryStops.get(item.repo.toLowerCase());
+  if(paused)return paused;
   if(!initialStates.has(item.evidence))initialStates.set(item.evidence,rules.assess(item));
   return initialStates.get(item.evidence);
 }
@@ -469,7 +486,7 @@ function publishTools() {
 function recovery(pool, count) {
   const wrap=el('div','empty');
   wrap.append(el('h2','',exact&&pool.length?'No matching issues':'No issues to show'));
-  let reason=pool.length&&exact?'None of the '+pool.length+' eligible issues match '+profileLabel()+'.':
+  let reason=pool.length&&exact?'No issue in your filtered list matches '+profileLabel()+'.':
     'The current filters exclude all loaded issues.';
   if(pool.length&&exact&&profile.experience!=='any'){
     const counts={};
@@ -503,6 +520,10 @@ function render(){
   const active=core.hasProfile(profile);
   const all=core.filterIssues(issues,options({exact:false}));
   visible=exact?all.filter(i=>i.exactMatch || ($('unknown').checked && i.level==='unknown' && i.categoryMatch)):all;
+  if(hiddenCheck && (!decisions.has(hiddenCheck.key) || visible.some(i=>i.key===hiddenCheck.key) ||
+      (mode==='saved' && !saved.some(s=>s.key===hiddenCheck.key))))hiddenCheck=null;
+  const notice=[listNotice,hiddenCheck?.text].filter(Boolean).join(' ');
+  if($('notice').textContent!==notice)message('notice',notice);
   // Keep an explicit blocker below viable suggestions. It remains inspectable.
   if($('sort').value==='fit')visible.sort((a,b)=>Number(stateFor(a).stop)-Number(stateFor(b).stop));
   const left=issues.filter(x=>x.state==='open'&&!x.assignees.length).length;
@@ -524,7 +545,7 @@ function render(){
   $('unknownRow').hidden=!exact||profile.experience==='any';
   const matches=exact?visible.length:all.filter(i=>i.exactMatch).length;
   $('strict').textContent='Matching only'+(active?' ('+matches+')':'');
-  $('results').textContent=busy?'Checking GitHub…':exact?visible.length+' of '+all.length+' eligible':visible.length+' of '+issues.length+(issues.length===1?' issue':' issues');
+  $('results').textContent=busy?'Checking GitHub…':exact?'Profile matches · '+visible.length+' of '+all.length:visible.length+' of '+issues.length+(issues.length===1?' issue':' issues');
   const hint=exact?'Matching '+profileLabel()+(profile.skills.length>1?' · any one listed skill':'')+
       ($('unknown').checked?' · unknown difficulty included':''):active?($('sort').value==='recent'?'Sorted by update date. Showing fit for ':'Ranking by ')+profileLabel()+'. Choose Matching only to hide mismatches.':'';
   message('filterHint',hint);
@@ -591,18 +612,19 @@ async function inspect(item, force=false) {
     const current=issues.find(i=>i.key===item.key);
     if(current){showPlan(core.profileFit(current,profile),decisions.get(item.key));return;}
   }
-  const plan=$('plan');plan.append(el('p','tip','Checking the issue, discussion, pull requests and project guide…'));
+  const plan=$('plan');plan.append(el('p','tip','Checking the issue, discussion, pull requests, repository status and project guide…'));
   try{
     const {item:latest,decision}=await api.check(item.repo,item.number,task.signal,force);
     if(task.signal.aborted||selected!==item.key||dialogMode!=='issue')return;
     const previous=issues.find(x=>x.key===latest.key);
-    if(previous && stateFor(previous).code!==decision.code && decision.stop)
+    if(previous && stateFor(previous).code!==decision.code && decision.stop && decision.code!==decision.repository?.state)
       latest.changed='New check: '+decision.label;
     issues=issues.filter(i=>i.key!==latest.key);
     if(latest.state==='open'||mode==='saved')issues.push(latest);
-    decisions.set(latest.key,decision);
+    rememberCheck(latest,decision);
+    const why=latest.state==='closed' && mode!=='saved'?'This issue is outside the open issue list.':'This issue is outside your current filters.';
+    hiddenCheck={key:latest.key,text:latest.repo+' #'+latest.number+' · '+decision.label+'. '+why};
     render();
-    if(!visible.some(i=>i.key===latest.key)) message('notice','#'+latest.number+' · '+decision.label+'. This issue is outside your current filters or is closed.');
     showPlan(core.profileFit(latest,profile),decision);
   }catch(err){
     if(task.signal.aborted||selected!==item.key||dialogMode!=='issue')return;
@@ -669,7 +691,6 @@ function showPlan(x,d) {
   if(d.problems.length)plan.append(el('p','warning',d.problems.join(' ')));
   const evidence=el('div','actions');
   for(const l of d.links)evidence.append(link(l.name,l.url));
-  if(!demo&&!d.guide&&!d.rule)evidence.append(link('View repository',repoUrl(x.repo)));
   plan.append(evidence,explain(x,d));
   const actions=el('div','actions');
   if(!demo) {
