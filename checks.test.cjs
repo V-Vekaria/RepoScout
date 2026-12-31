@@ -141,6 +141,15 @@ test('a high match never overrides closed, assigned, locked or in-progress work'
     assert.doesNotMatch(md,/After approval|Suggested comment/);assert.match(md,/Pause here/);
   }
 });
+test('change alerts ignore ordering and dates, and flag changes without guessing availability',()=>{
+  const a=issue({assignees:[{login:'dev'}],labels:['Help Wanted','docs']});
+  const b=issue({assignees:[{login:'DEV'}],labels:['docs','help wanted'],updated_at:'2026-12-31T00:01:00Z'});
+  assert.deepEqual(core.issueChanges(a,b),[]);
+  const c=issue({state:'closed',locked:true,comments:1,body:'Revised'});
+  assert.deepEqual(core.issueChanges(b,c),['Closed','Assignment removed','Locked','Labels changed','Comments 0 → 1','Issue text changed']);
+  assert.deepEqual(core.issueChanges(c,a),['Reopened','Assigned','Unlocked','Labels changed','Comments 1 → 0','Issue text changed']);
+  assert.deepEqual(core.issueChanges(a,{...a,assignees:['other']}),['Assignee changed']);
+});
 test('explicit instructions override help labels and recent claims',()=>{
   assert.equal(rules.assess(issue({body:'Please do not ask to be assigned.',labels:['help wanted']}),full).code,'restricted');
   const restriction=comment('owner','Do not claim this issue!',{author_association:'MEMBER'});

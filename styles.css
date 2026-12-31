@@ -142,6 +142,13 @@ input[type=checkbox] {margin:0;accent-color:var(--mint);width:16px;height:16px;c
 .issue p {font-size:.9375rem;margin-top:6px}
 .issuefoot {margin-top:13px}
 .issuefoot .soft {min-height:37px;padding:.53rem .9rem;font-size:.9rem}
+#alertPanel {padding:16px;margin:0 0 18px}
+#alertPanel p,#alertSummary:not(:empty),#alertItems:not(:empty) {margin-top:8px}
+#alertSummary,#alertItems {font-size:.92rem;overflow-wrap:anywhere}
+#alertItems .row {justify-content:flex-start;gap:4px 12px;border-top:1px solid var(--edge);padding:6px 0}
+#alertItems .row span {color:var(--sun)}
+#alertItems button {white-space:normal;overflow-wrap:anywhere;text-align:left}
+.issuefoot button[aria-pressed=true] {color:var(--mint);border-color:#46876e}
 details {margin:13px 0 0;font-size:.92rem;color:var(--muted)}
 summary {cursor:pointer;color:var(--mint);font-weight:600}
 details p,details ul {margin:8px 0}

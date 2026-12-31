@@ -57,6 +57,18 @@
       <div class="actions" id="tools"></div>
     </div>
     <div id="notice" role="status" hidden></div>
+    <section id="alertPanel" class="panel" aria-labelledby="alertTitle" hidden>
+      <div class="row">
+        <h2 id="alertTitle">Change alerts</h2>
+        <div class="actions" id="alertControls" hidden>
+          <button type="button" class="soft" id="checkChanges">Check now</button>
+          <button type="button" class="link" id="stopWatching">Stop all</button>
+        </div>
+      </div>
+      <p class="sub">Choose Watch on up to 3 issues. This tab checks each one on GitHub every 15 minutes while Saved is visible. Leaving Saved or refreshing the list stops alerts.</p>
+      <div id="alertSummary" role="status"></div>
+      <div id="alertItems"></div>
+    </section>
     <div id="errors" role="alert"></div>
     <div class="layout">
       <div class="panel rail" id="rail">

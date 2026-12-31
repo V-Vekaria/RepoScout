@@ -97,6 +97,14 @@ An update such as “I can’t work on this until Friday” keeps the earlier cl
 
 For other projects, inspect the linked contribution guide manually. RepoScout does not know your identity, assignment quota or eligibility. Some PRs and claims have no visible reference in the issue timeline. A reference may cover only part of a task. Confirm scope with the maintainer.
 
+## Change alerts
+
+Open Saved and choose **Watch** on up to three individual issues. The selection lives in memory for this view. Each automatic check reads one [public issue](https://docs.github.com/en/rest/issues/issues#get-an-issue) per selection. The timer runs every 15 minutes and skips checks while the tab is hidden, a dialog is open or a list is loading. **Check now** lets you request a check immediately.
+
+Changes to issue state, assignment, locking, labels, comment count or issue text appear in the alert panel. Changes invalidate the earlier report. A changed timestamp with no visible difference gets a general update notice. Open an issue in the panel to recheck its discussion and project rules. Only a detailed check can show possible claims or related PRs. Changes between checks may be missed.
+
+**Stop watching** removes one selection. **Stop all**, leaving Saved, refreshing the list or an API failure ends the session. No system notifications, background service or messaging permissions are involved.
+
 ## Data boundaries
 
 Profile preferences and saved issue keys, titles and basic status stay in browser storage. A shared list contains only public repository names in its URL fragment. Opening it asks the recipient to review the names before calling GitHub. Sharing an exported report can reveal matched skills and selected preferences. Read it before forwarding.

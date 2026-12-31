@@ -33,14 +33,21 @@ function setup(request=async()=>{throw Error('unexpected network request');},sto
     const n=e[m[3]]=new Element(m[1]);n.hidden=/\bhidden\b/.test(m[2]);n.checked=/\bchecked\b/.test(m[2]);
   }
   e.sort.value='fit';
-  const document={body:new Element('body'),getElementById:id=>e[id],querySelector:()=>new Element(),querySelectorAll:selector=>selector==='[data-issue-key]'?e.issues.flat.filter(n=>n.dataset.issueKey):[],createElement:tag=>new Element(tag)};
+  const document={body:new Element('body'),getElementById:id=>e[id],querySelector:()=>new Element(),querySelectorAll:selector=>selector==='[data-issue-key]'?e.issues.flat.filter(n=>n.dataset.issueKey):selector==='[data-watch]'?e.issues.flat.filter(n=>n.dataset.watch):[],createElement:tag=>new Element(tag)};
+  e.document=document;
+  e.timers=new Set();
   const ctx={document,URL,Date,Blob,AbortController,AbortSignal,clearTimeout,atob,TextDecoder,
-    setTimeout:(f,n)=>setTimeout(f,n).unref(),scrollTo(){},history:{replaceState(){}},
+    setTimeout:(f,n)=>{
+      if(n!==900000)return setTimeout(f,n).unref();
+      const timer=()=>{e.timers.delete(timer);return f();};
+      e.timers.add(timer);return timer;
+    },scrollTo(){},history:{replaceState(){}},
     localStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)},
     location:{hash,href:'https://example.org/RepoScout/?other=x'+hash,pathname:'/RepoScout/',search:''},
     navigator:{clipboard:{writeText:async txt=>{e.copied=txt;}}},
     fetch:async(url,opts)=>{e.requests.push(url);return request(url,opts);}
   };
+  ctx.clearTimeout=t=>{if(!e.timers.delete(t))clearTimeout(t);};
   ctx.window=ctx;vm.createContext(ctx);
   for(const m of html.matchAll(/<script>([\s\S]*?)<\/script>/g))vm.runInContext(m[1],ctx);
   e.submit=value=>{e.repo.value=value;return e.repoForm.onsubmit({preventDefault(){}});};
@@ -252,6 +259,64 @@ test('saved issues show status changes after reopening and support removal',asyn
   await e.submit('a/b');e.issues.flat.find(n=>n.className==='bookmark').click();assert.equal(e.savedCount.textContent,1);
   await e.saved.click();assert.match(e.issues.text,/Changed since saving: Closed/);
   e.issues.flat.find(n=>n.className==='bookmark').click();assert(e.savedCount.hidden);assert.match(e.issues.text,/bookmark/);
+});
+function storedIssues(n=1){
+  const items=Array.from({length:n},(_,i)=>({key:'a/b#'+(i+1),title:'Saved',state:'preview'}));
+  return new Map([['reposcout.saved.v2',JSON.stringify(items)]]);
+}
+const watchOf=(e,n=1)=>e.issues.flat.find(x=>x.dataset.watch==='a/b#'+n);
+test('change alerts require opt-in, cap requests at three and pause while hidden',async()=>{
+  const store=storedIssues(4),before=JSON.stringify([...store]);
+  let changed=false;
+  const e=setup(url=>reply(raw(+url.split('/').pop(),changed?{comments:4}:{})),store);
+  await e.saved.click();assert(!e.alertPanel.hidden);assert.equal(e.timers.size,0);
+  for(const n of [1,2,3])watchOf(e,n).click();
+  assert(watchOf(e,4).disabled);assert.equal(e.requests.length,4);assert.equal(e.timers.size,1);
+  const run=()=>[...e.timers][0]();
+  e.document.hidden=true;await run();assert.equal(e.requests.length,4);
+  e.document.hidden=false;changed=true;await run();
+  assert.equal(e.requests.length,7);assert.match(e.alertItems.text,/Comments 0 → 4/);
+  assert.match(e.alertSummary.textContent,/3 issues changed/);assert.equal(JSON.stringify([...store]),before);
+  watchOf(e,1).click();assert(!watchOf(e,4).disabled);await e.checkChanges.click();
+  assert.equal(e.requests.length,9);
+  e.stopWatching.click();assert.equal(e.timers.size,0);assert.equal(e.alertItems.children.length,0);
+  watchOf(e,4).click();e.startOver.click();assert.equal(e.timers.size,0);
+  await e.saved.click();assert(e.alertControls.hidden);
+});
+test('change alerts retire a cached checklist when an assignee appears',async()=>{
+  let assigned=false;
+  const e=setup(url=>{
+    if(url.endsWith('/repos/a/b'))return repoReply();
+    if(url.includes('/timeline'))return reply([]);
+    if(url.includes('/community'))return reply({files:{contributing:{html_url:'https://github.com/a/b/blob/main/CONTRIBUTING.md'}}});
+    return reply(raw(1,assigned?{assignees:[{login:'dev'}]}:{}));
+  },storedIssues());
+  await e.saved.click();watchOf(e).click();await e.issues.button(/Check issue/).click();
+  assert.match(e.plan.text,/Download checklist/);
+  const requests=e.requests.length;await [...e.timers][0]();
+  assert.equal(e.requests.length,requests);
+  e.close.click();assigned=true;await e.checkChanges.click();
+  assert.match(e.alertItems.text,/Assigned/);assert.doesNotMatch(e.issues.text,/Review check/);
+  await e.alertItems.button(/a\/b #1/).click();assert.match(e.plan.text,/Assigned to @dev/);
+  assert.doesNotMatch(e.plan.text,/Download checklist/);
+  assert.doesNotMatch(e.alertItems.text,/Assigned/);
+});
+test('unsaving, refreshing or leaving Saved cancels a pending alert without reviving an issue',async()=>{
+  for(const cancel of [e=>e.issues.flat.find(n=>n.className==='bookmark').click(),e=>e.startOver.click(),e=>e.tools.button(/Refresh/).click()]){
+    let finish,calls=0;
+    const e=setup(()=>++calls===2?new Promise(r=>{finish=r;}):reply(raw()),storedIssues());
+    await e.saved.click();watchOf(e).click();const poll=e.checkChanges.click();
+    await cancel(e);finish(reply(raw(1,{title:'Stale response'})));await poll;
+    assert.equal(e.timers.size,0);assert.doesNotMatch(e.issues.text,/Stale response/);
+    assert(e.alertControls.hidden);
+  }
+});
+test('a rate limit stops alert requests and leaves the saved list intact',async()=>{
+  let requests=0;
+  const e=setup(()=>requests++?reply({},429):reply(raw()),storedIssues());
+  await e.saved.click();watchOf(e).click();await e.checkChanges.click();
+  assert.equal(e.timers.size,0);assert.match(e.alertSummary.textContent,/Alerts stopped.*rate-limited/);
+  assert.match(e.issues.text,/Fix bug 1/);assert(e.alertControls.hidden);
 });
 test('loading saved issues uses bounded pages and isolates per-item errors',async()=>{
   const items=Array.from({length:8},(_,i)=>({key:'x/y#'+(i+1),title:'item '+i,state:'preview'}));

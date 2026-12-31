@@ -218,6 +218,19 @@ function filterIssues(issues, options={}) {
     .filter(x=>!exact || x.exactMatch || (unknown && x.level==='unknown' && x.categoryMatch))
     .sort((a,b)=>(sort==='recent'?0:b.score-a.score) || b.updated-a.updated || b.number-a.number);
 }
+function issueChanges(before,after) {
+  const changes=[];
+  const key=items=>JSON.stringify(items.map(x=>x.toLowerCase()).sort());
+  if(before.state!==after.state)changes.push(after.state==='closed'?'Closed':'Reopened');
+  if(key(before.assignees)!==key(after.assignees)){
+    changes.push(!after.assignees.length?'Assignment removed':before.assignees.length?'Assignee changed':'Assigned');
+  }
+  if(before.locked!==after.locked)changes.push(after.locked?'Locked':'Unlocked');
+  if(key(before.labels)!==key(after.labels))changes.push('Labels changed');
+  if(before.comments!==after.comments)changes.push('Comments '+before.comments+' → '+after.comments);
+  if(before.title!==after.title || before.body!==after.body)changes.push('Issue text changed');
+  return changes;
+}
 function checklist(issue, repo, decision) {
   const quote = s => String(s).replace(/[\r\n]+/g,' ').replace(/[\\\[\]<>\x60*_]/g,'\\$&');
   const lines = [(decision?.stop ? '# Issue check — ' : '# Contribution checklist — ')+repo+' #'+issue.number, '', quote(issue.title),''];
@@ -248,6 +261,6 @@ function checklist(issue, repo, decision) {
   return lines.join('\n');
 }
 
-const api={parseTarget,parseRepo,repoList,normalize,filterIssues,normalizeProfile,hasProfile,profileFit,issueLevel,checklist,skillKey};
+const api={parseTarget,parseRepo,repoList,normalize,filterIssues,normalizeProfile,hasProfile,profileFit,issueLevel,checklist,skillKey,issueChanges};
 if(typeof module!=='undefined') module.exports=api; else root.RepoScout=api;
 })(typeof window!=='undefined'?window:globalThis);

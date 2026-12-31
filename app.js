@@ -332,6 +332,7 @@ function replayCheck(item) {
   return rules.assess(snapshot,{events,guide});
 }
 function navigateHome(){
+  stopAlerts();
   clearSuggestions(true);
   closeModal();epoch++;controller?.abort();inspection?.abort();busy=false;mode='home';
   targets=[];issues=[];visible=[];pages=[];decisions.clear();failures=[];resetFilters();
@@ -368,6 +369,7 @@ function merge(items) {
   issues=[...map.values()];
 }
 function start(kind,repos=[],lang='',focus=null,refresh=false) {
+  stopAlerts();
   clearSuggestions(true);
   const id=++epoch; controller?.abort();controller=new AbortController();inspection?.abort();
   mode=kind;targets=repos;language=lang;issues=[];pages=[];failures=[];examined=0;decisions.clear();repositoryStops.clear();
@@ -428,7 +430,81 @@ async function copyText(text,done) {
   try{await navigator.clipboard.writeText(text);toast(done);}
   catch{window.prompt('Copy this text',text);}
 }
+// Session only. Each selected issue costs one public request per interval.
+const watching=new Map();
+const watchLimit=3, watchInterval=15*60*1000;
+let watchTimer, watchRequest;
+function scheduleAlerts(){
+  clearTimeout(watchTimer);
+  if(watching.size && !watchRequest)watchTimer=setTimeout(checkChanges,watchInterval);
+}
+function stopAlerts(reason=''){
+  clearTimeout(watchTimer);watchRequest?.abort();watchRequest=null;
+  watching.clear();updateAlerts(reason);
+}
+function watchLabel(node){
+  const active=watching.has(node.dataset.watch);
+  node.setAttribute('aria-pressed',String(active));
+  node.textContent=active?'Stop watching':'Watch';
+  node.disabled=!active && watching.size>=watchLimit;
+}
+function updateAlerts(message=''){
+  $('alertControls').hidden=!watching.size;
+  $('checkChanges').disabled=!!watchRequest;
+  $('alertSummary').textContent=message;
+  const rows=$('alertItems');rows.replaceChildren();
+  for(const [key,change] of watching){
+    const x=issues.find(i=>i.key===key);
+    if(!x)continue;
+    const row=el('div','row');
+    row.append(button(x.repo+' #'+x.number,()=>inspect(x,true),'link'));
+    if(change)row.append(el('span','',change));
+    rows.append(row);
+  }
+  for(const node of document.querySelectorAll('[data-watch]'))watchLabel(node);
+}
+function toggleWatch(key){
+  if(watching.has(key))watching.delete(key);
+  else if(watching.size<watchLimit)watching.set(key,'');
+  if(!watching.size){stopAlerts();return;}
+  updateAlerts('Watching '+watching.size+' of '+watchLimit+'. Open an issue to check the discussion.');
+  scheduleAlerts();
+}
+async function checkChanges(){
+  if(!watching.size || watchRequest || mode!=='saved')return;
+  clearTimeout(watchTimer);
+  if(document.hidden || modal.open || busy){scheduleAlerts();return;}
+  const batch=issues.filter(i=>watching.has(i.key));
+  const task=watchRequest=new AbortController();
+  $('checkChanges').disabled=true;
+  const results=await pool(batch,x=>api.one(x.repo,x.number,task.signal));
+  if(task.signal.aborted)return;
+  watchRequest=null;
+  $('checkChanges').disabled=false;
+  if(document.hidden || modal.open || busy){scheduleAlerts();return;}
+  let failure='',count=0;
+  for(const [i,result] of results.entries()){
+    const before=batch[i], index=issues.indexOf(before);
+    if(index<0 || !watching.has(before.key))continue;
+    if(!result.ok){failure=result.error.message;continue;}
+    const now=result.value,changes=core.issueChanges(before,now);
+    if(!changes.length && now.updated===before.updated)continue;
+    // Timeline evidence may have changed even when just the timestamp moved.
+    const change=changes.join(' · ')||'Updated on GitHub';
+    now.changed='Change at '+time(Date.now())+' · '+change;
+    watching.set(before.key,now.changed);
+    decisions.delete(before.key);issues[index]=now;count++;
+  }
+  if(count)render();
+  const summary='Checked at '+time(Date.now())+' · '+count+(count===1?' issue changed':' issues changed')+'.';
+  if(failure){stopAlerts('Alerts stopped. '+failure);return;}
+  updateAlerts(summary+' Open an issue for the latest discussion.');
+  scheduleAlerts();
+}
+$('checkChanges').onclick=checkChanges;
+$('stopWatching').onclick=()=>stopAlerts();
 function removeSaved(key) {
+  if(watching.has(key))toggleWatch(key);
   saved=saved.filter(x=>x.key!==key);save(SAVED,saved);updateSavedCount();
   if(mode==='saved'){
     issues=issues.filter(x=>x.key!==key);
@@ -520,6 +596,10 @@ function card(x,group=false) {
   const action=button(x.replay?'View snapshot':offline?'Build checklist':d.checked?'Review check':'Check issue',()=>inspect(x));
   action.dataset.issueKey=x.key;
   foot.append(el('span','sub',offline?'Sample data':d.checked?'Checked '+time(d.checked):'Loaded '+time(x.fetched)+' · '+x.comments+(x.comments===1?' comment':' comments')),action);
+  if(mode==='saved'){
+    const watch=button('',()=>toggleWatch(x.key));
+    watch.dataset.watch=x.key;watchLabel(watch);foot.append(watch);
+  }
   n.append(foot);return n;
 }
 function publishTools() {
@@ -591,6 +671,7 @@ function render(){
   if(mode==='saved')info.unshift(saved.length+' saved');
   if(mode==='compare')info.unshift(targets.length+(targets.length===1?' repository':' repositories'));
   $('summary').textContent=info.join(' · ');
+  $('alertPanel').hidden=mode!=='saved'||!issues.length;
   publishTools();
   $('errors').replaceChildren();
   for(const fail of failures){
@@ -681,6 +762,10 @@ async function inspect(item, force=false) {
     issues=issues.filter(i=>i.key!==latest.key);
     if(latest.state==='open'||mode==='saved')issues.push(latest);
     rememberCheck(latest,decision);
+    if(watching.has(latest.key)){
+      watching.set(latest.key,'');
+      updateAlerts('Watching '+watching.size+' of '+watchLimit+'.');
+    }
     const why=latest.state==='closed' && mode!=='saved'?'This issue is outside the open issue list.':'This issue is outside your current filters.';
     hiddenCheck={key:latest.key,text:latest.repo+' #'+latest.number+' · '+decision.label+'. '+why};
     render();
