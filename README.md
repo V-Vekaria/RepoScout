@@ -4,7 +4,7 @@ Find a GitHub issue that fits your skills and check whether someone is already w
 
 **[Open RepoScout](https://v-vekaria.github.io/RepoScout/) · [30-second tour](https://v-vekaria.github.io/RepoScout/#tour) · [Try four issues](https://v-vekaria.github.io/RepoScout/#replay) · [Test results](docs/verification.md)**
 
-Paste a public repo or issue URL. No account, installation or API key required. Your profile stays in your browser.
+Paste a public repo or issue URL. No account, installation or API key required. Your preferences stay in your browser.
 
 > **A real example**  
 > [OpenTelemetry Explorer #636](https://github.com/open-telemetry/opentelemetry-ecosystem-explorer/issues/636) appeared unassigned with a help wanted label. The description asked readers to leave the discussion unassigned. RepoScout flagged **Do not claim** and linked back to the issue. [See why](https://v-vekaria.github.io/RepoScout/#tour).
@@ -21,6 +21,8 @@ Paste a public repo or issue URL. No account, installation or API key required. 
 
 ## Why the same four issues can appear
 
+In **My profile**, enter skills yourself or open **Suggest skills from GitHub**. **Find languages** sends the username to GitHub and shows language suggestions with example projects. Choose only languages you want to use. The app never saves the username or guesses your experience.
+
 **Rank all** keeps issues that pass your search and status filters. Changing your profile adjusts the score. **Matching only** narrows the set to your chosen experience, interest and at least one listed skill. Leave any preference empty to skip it. Recently updated changes the ordering while preserving filters.
 
 In the [four-issue replay](https://v-vekaria.github.io/RepoScout/#replay), select **Advanced** and **Frontend**. Rank all shows four issues. Matching only shows zero because two issues are intermediate and two have no stated difficulty. **Include unknown difficulty** reveals #25 alone. Open **View snapshot** to see the related pull request. This dated training example is separate from current GitHub data.
@@ -32,6 +34,8 @@ In the [four-issue replay](https://v-vekaria.github.io/RepoScout/#replay), selec
 - **Next step** may be to wait, compare a pull request, verify the guide or ask for assignment. The app prepares a report or checklist. It never posts a comment, requests an assignment or runs commands from an issue.
 - **Find files and setup** checks filenames mentioned in an issue and links to matching files, setup and test sections at a specific revision. It is optional on live checklists and PR overlap reports. The same links appear in your Markdown export.
 - **Saved** keeps up to 60 bookmarks on this device. Reopening the list reads issue state in groups of six. Recheck the discussion before acting. Resetting your profile and removing bookmarks are separate actions.
+- **Share issues** in Saved lets organisers select up to eight bookmarks across projects. Copy a shortlist link or Markdown with the original GitHub links. Each recipient can review the issue IDs before loading current status and applying their own filters.
+- **Change alerts** are optional in Saved. Select **Watch** on up to three issues. This tab checks them every 15 minutes while Saved is visible. Open the issue from the alert to check recent discussion and claims. Refreshing the list or leaving Saved stops monitoring.
 
 [How scoring, project rules and privacy work](docs/how-it-works.md) · [What we verified](docs/verification.md)
 

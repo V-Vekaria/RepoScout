@@ -117,6 +117,47 @@ test('interest evidence excludes examples, template fields, quotes, out of scope
   assert.equal(core.profileFit(issue({body:'I removed all API keys'}),{interest:'backend'}).profileScore,0);
   assert.equal(core.profileFit(issue({body:'Avoid React. No CSS changes'}),{interest:'frontend'}).profileScore,0);
 });
+test('design interest recognises an explicit label without confusing database design with UI work',()=>{
+  const task=issue({title:'Improve the weekly digest',labels:['Design'],body:'Simplify the summary.'});
+  const fit=core.profileFit(task,{interest:'design'});
+  assert.equal(fit.profileScore,4);assert(fit.exactMatch);
+  assert.deepEqual(fit.proofs.map(p=>[p.source,p.text]),[['Label','Design']]);
+  assert.equal(core.filterIssues([task],{profile:{interest:'design'},exact:true}).length,1);
+  const schema=issue({title:'Design a new schema',labels:['database design'],body:'Improve database design.'});
+  assert.equal(core.profileFit(schema,{interest:'design'}).profileScore,0);
+  assert.equal(core.profileFit(schema,{interest:'backend'}).profileScore,4);
+});
+test('automated tracking inventories cannot suggest skills, a direct task or an assignment draft',()=>{
+  for(const [title,body] of [
+    ['Dependency Dashboard','This issue lists Renovate updates and detected dependencies.\n## Detected Dependencies\n- @sample-ui/react-dialog\n- testing\n- docs\n- docker\n- database'],
+    ['Pull Request Dashboard','> Open non-draft PRs grouped by who is expected to act next.\n\n| AI | deployment | API | React |']
+  ]){
+    const x=issue({title,body,labels:['dashboard']},'a/b');
+    assert.equal(core.filterIssues([x]).length,0);
+    assert.equal(core.filterIssues([x],{hideBlocked:false}).length,1);
+    for(const interest of ['design','frontend','backend','documentation','testing','devops','ai']){
+      const fit=core.profileFit(x,{interest,skills:'React, Docker'});
+      assert.equal(fit.profileScore,0);assert(!fit.exactMatch);
+    }
+    for(const data of [undefined,full]){
+      const d=rules.assess(x,data);
+      assert.equal(d.code,'dashboard');assert(d.stop);assert(!d.draft);
+      assert.doesNotMatch(core.checklist(x,x.repo,d),/Suggested comment|## Implementation/);
+    }
+  }
+});
+test('a dashboard name, a package reference or a quote by itself cannot hide a real task',()=>{
+  for(const [title,body] of [
+    ['Dependency Dashboard','Improve the React layout.'],
+    ['Pull Request Dashboard','Adjust keyboard navigation in the UI.'],
+    ['Fix the import','This issue lists Renovate updates and detected dependencies. Fix the React parser.']
+  ]){
+    const x=issue({title,body,labels:['dashboard']},'a/b');
+    assert.equal(core.filterIssues([x]).length,1);
+    assert.equal(rules.assess(x).code,'preview');
+    assert(core.profileFit(x,{interest:'frontend'}).exactMatch);
+  }
+});
 test('skill evidence captures the cited section after an excluded section',()=>{
   const x=issue({body:'## Out of scope\nAPI\n## Required skills\nBuild the UI with React and C++'});
   const fit=core.profileFit(x,{skills:['python','C++'],interest:'frontend'});
@@ -140,6 +181,15 @@ test('a high match never overrides closed, assigned, locked or in-progress work'
     const md=core.checklist(x,known,d);
     assert.doesNotMatch(md,/After approval|Suggested comment/);assert.match(md,/Pause here/);
   }
+});
+test('change alerts ignore ordering and dates, and flag changes without guessing availability',()=>{
+  const a=issue({assignees:[{login:'dev'}],labels:['Help Wanted','docs']});
+  const b=issue({assignees:[{login:'DEV'}],labels:['docs','help wanted'],updated_at:'2026-12-31T00:01:00Z'});
+  assert.deepEqual(core.issueChanges(a,b),[]);
+  const c=issue({state:'closed',locked:true,comments:1,body:'Revised'});
+  assert.deepEqual(core.issueChanges(b,c),['Closed','Assignment removed','Locked','Labels changed','Comments 0 → 1','Issue text changed']);
+  assert.deepEqual(core.issueChanges(c,a),['Reopened','Assigned','Unlocked','Labels changed','Comments 1 → 0','Issue text changed']);
+  assert.deepEqual(core.issueChanges(a,{...a,assignees:['other']}),['Assignee changed']);
 });
 test('explicit instructions override help labels and recent claims',()=>{
   assert.equal(rules.assess(issue({body:'Please do not ask to be assigned.',labels:['help wanted']}),full).code,'restricted');
@@ -196,6 +246,44 @@ test('repository pagination distinguishes raw items and usable issues and uses r
   const r=await api.list('x/y',2);
   assert(r.next);assert.equal(r.total,2);assert.equal(r.items.length,1);
   await assert.rejects(api.list('x/../t'));await assert.rejects(api.one('x/y',-1));
+});
+test('equivalent manual and suggested skills cannot double the points for a language',()=>{
+  const x=issue({body:'Update the JavaScript page.'});
+  const fit=core.profileFit(x,{skills:'JavaScript, js, JS'});
+  assert.equal(fit.profileScore,3);assert.deepEqual(fit.matched,['javascript']);
+  assert.deepEqual(core.normalizeProfile({skills:'ts, TypeScript, py, Python, C++, C#'}).skills,['ts','py','c++','c#']);
+});
+test('public skill suggestions count only the named owner’s active original public projects',async()=>{
+  const project=(name,language,patch={})=>({full_name:'Coder/'+name,language,private:false,archived:false,disabled:false,fork:false,...patch});
+  const rows=[project('one','TypeScript'),project('other','Python'),project('two','TypeScript'),
+    project('TWO','TypeScript'),project('unknown',null),project('fork','Java',{fork:true}),
+    project('mirror','Java',{mirror_url:'https://example.org'}),project('archived','Go',{archived:true}),
+    project('private','Rust',{private:true}),project('disabled','PHP',{disabled:true}),
+    project('wrong','Ruby',{full_name:'else/other'}),project('broken','<tag>'),project('../bad','C')];
+  const calls=[];
+  const api=client(async (url,opts)=>{
+    calls.push(url);assert.equal(opts.credentials,'omit');assert.equal(opts.referrerPolicy,'no-referrer');
+    return reply(rows);
+  });
+  for(const input of ['@coder','coder','https://github.com/coder/']){
+    const result=await api.suggestSkills(input);
+    assert.deepEqual(result,[{language:'TypeScript',count:2,example:'Coder/one'},{language:'Python',count:1,example:'Coder/other'}]);
+  }
+  assert.equal(calls.length,3);
+  assert(calls.every(x=>x==='https://api.github.com/users/coder/repos?type=owner&sort=pushed&direction=desc&per_page=30'));
+});
+test('invalid handles stay local and unavailable profiles have useful errors',async()=>{
+  let calls=0;
+  const api=client(async()=>{calls++;return reply({},404);});
+  for(const input of ['','-coder','foo--bar','a/b','@coder?x','https://github.com.example.com/coder',
+    'https://github.com/u/repo','https://someone@github.com/user', 'ghp_example', 'a'.repeat(40)]){
+    await assert.rejects(api.suggestSkills(input),/username/);
+  }
+  assert.equal(calls,0);
+  await assert.rejects(api.suggestSkills('nobody'),/username/i);
+  await assert.rejects(client(()=>reply({},429)).suggestSkills('coder'),/rate-limited/);
+  await assert.rejects(client(()=>reply({})).suggestSkills('coder'),/incomplete/i);
+  assert.deepEqual(await client(()=>reply([])).suggestSkills('coder'),[]);
 });
 test('project discovery uses public issue search, detects partial results, never accepts qualifiers as a language',async()=>{
   const api=client(async url=>{
@@ -323,6 +411,83 @@ test('rate limits, missing resources, wrong issue IDs, PRs and network failures 
 });
 
 const claimReport=(events,changes={})=>rules.assess(issue(changes),{...full,events});
+test('every live suggested comment prevents a duplicate draft when it appears in the discussion',()=>{
+  const covered=[];
+  for(const [repo,rule] of Object.entries({...rules.RULES,'example/project':{}})){
+    const item=issue({user:{login:repo.split('/')[0]},milestone:{number:3},labels:rule.label?[rule.label]:[]},repo);
+    const context={...full,guide:{sha:rule.sha,url:'https://github.com/'+repo+'/blob/main/CONTRIBUTING.md'}};
+    const initial=rules.assess(item,context);
+    if(!initial.draft)continue;
+    covered.push(repo);
+    const evidence='https://github.com/'+repo+'/issues/25#issuecomment-123';
+    const posted=comment('dev',initial.draft,{html_url:evidence});
+    const check=events=>rules.assess(item,{...context,events});
+    const d=check([posted]);
+    assert.equal(d.code,'claim',repo);assert(d.stop&&!d.draft);
+    assert(d.links.some(link=>link.url===evidence));
+    assert.doesNotMatch(core.checklist(item,repo,d),/Suggested comment|## Implementation|After approval/);
+    assert.equal(check([posted,comment('dev','/unclaim')]).code,initial.code);
+    assert.equal(check([comment('dev','> '+initial.draft)]).code,initial.code);
+  }
+  assert(covered.includes('example/project')&&covered.includes('open-telemetry/opentelemetry-ecosystem-explorer'));
+});
+test('direct assignment requests and work already started are distinguished from examples and other tasks',()=>{
+  for(const body of ['Could I be assigned to this issue?', 'Can I request assignment?',
+    'I would like to request assignment for this task.', 'May I please be assigned this one?',
+    'I’ve started work on this.', 'I’m interested in helping with this issue.',
+    'I have picked this up.', 'I’m already working on a fix for this issue.',
+    'Can I pick this up?', 'I can pick this up.', 'Could someone assign this one to me?',
+    'Could I have this issue assigned to me?', 'Hi team\nCan I request assignment?',
+    'I’ve already opened a PR for this issue.', 'I’m happy to work on this.']){
+    assert.equal(claimReport([comment('dev',body)]).code,'claim',body);
+  }
+  for(const body of ['Can I request assignment for another issue?', 'Could I be assigned to the design team?',
+    'I’m interested in helping with this event.', 'Can I request assignment after my other issue closes?',
+    'If I have picked this up, what should I do?', 'I have picked this up from the documentation.',
+    'I’m already working on a fix for another issue.', 'I’ve started work on this other project.',
+    'Example: “Can I request assignment?”','Could I be assigned to #123?',
+    'Can I work on this other project?', 'I can pick this up from the logs.',
+    'Can I pick this up at the office?', 'Could I have a reviewer assigned to me?',
+    'I’ve opened a PR for another project.', 'I’m happy to work on this documentation for another team.']){
+    assert.equal(claimReport([comment('dev',body)]).code,'request',body);
+  }
+});
+test('conditional or unrelated unassignment requests preserve the original evidence',()=>{
+  const prior=comment('dev','/claim');
+  for(const body of ['Please unassign me if I miss the deadline.', 'If the tests fail, please unassign me.',
+    'Please unassign me\nif someone else wants this.', 'Please unassign me when my PR is merged.',
+    'Please unassign me from the other issue.', 'Please unassign me from #123.',
+    'Please unassign me from this issue only if I stop responding.',
+    'I withdraw my claim once someone else takes over.', 'I withdraw my claim on that task.',
+    'The example says “please unassign me”.', 'Until the build passes, I cannot work on this.',
+    'If the API changes, I will be unable to finish.','If nobody responds, I give up this issue.']){
+    const followup=comment('dev',body,{html_url:prior.html_url+'2'});
+    assert.deepEqual(rules.history([prior,followup]).claims,[prior],body);
+    assert.equal(claimReport([prior,followup]).draft,'',body);
+  }
+});
+test('direct releases clear only the author and a later request still counts',()=>{
+  const a=comment('dev','/assign'),b=comment('second','/claim');
+  for(const body of ['Please unassign me from this issue.', 'Could you please unassign me?',
+    'I withdraw my claim.', 'I’m withdrawing my claim on this.', 'I can’t continue working on this issue anymore.',
+    'Sorry, I can no longer work on this.', 'Please unassign me, thanks!', 'I give up my claim on this issue.',
+    "I'm sorry, please unassign me.", "I can't work on this anymore, please unassign me.",
+    'I will not be able to work on this issue.','Please unassign me so someone else can take it.']){
+    const release=comment('DEV',body);
+    assert.deepEqual(rules.history([a,b,release]).claims,[b],body);
+    assert.equal(claimReport([a,release,comment('dev','Can I request assignment?')]).code,'claim',body);
+  }
+});
+test('a missing author or unreadable comment cannot produce a positive assignment recommendation',async()=>{
+  for(const event of [comment('dev',null),comment('dev','/claim',{user:null}),null,{event:'commented',user:{}}]){
+    const api=statusClient(()=>reply(metadata),{thread:reply([event]),item:{...raw,comments:1}});
+    const {decision:d}=await api.check(known,25);
+    assert.equal(d.code,'partial');assert(d.stop&&!d.draft);assert.match(d.problems.join(' '),/discussion/);
+  }
+  const thread=reply([null,comment('dev','/claim')]);
+  const {decision:d}=await statusClient(()=>reply(metadata),{thread}).check(known,25);
+  assert.equal(d.code,'claim');assert(d.stop&&!d.draft);assert.match(d.problems.join(' '),/discussion/);
+});
 test('all six reported claim phrasings stop a conflicting request and link the evidence',()=>{
   for(const body of ['/assign','/claim','I am working on this','I have a patch ready and will open a PR tonight.',
     'I can take this one.','I’m already fixing this.']){

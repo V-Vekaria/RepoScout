@@ -57,6 +57,18 @@
       <div class="actions" id="tools"></div>
     </div>
     <div id="notice" role="status" hidden></div>
+    <section id="alertPanel" class="panel" aria-labelledby="alertTitle" hidden>
+      <div class="row">
+        <h2 id="alertTitle">Change alerts</h2>
+        <div class="actions" id="alertControls" hidden>
+          <button type="button" class="soft" id="checkChanges">Check now</button>
+          <button type="button" class="link" id="stopWatching">Stop all</button>
+        </div>
+      </div>
+      <p class="sub">Choose Watch on up to 3 issues. This tab checks each one on GitHub every 15 minutes while Saved is visible. Leaving Saved or refreshing the list stops alerts.</p>
+      <div id="alertSummary" role="status"></div>
+      <div id="alertItems"></div>
+    </section>
     <div id="errors" role="alert"></div>
     <div class="layout">
       <div class="panel rail" id="rail">
@@ -67,7 +79,7 @@
           <fieldset class="checks"><legend>Issue status</legend>
             <label><input id="unassigned" type="checkbox" checked> Unassigned only</label>
             <label><input id="starter" type="checkbox"> Starter / help labels</label>
-            <label><input id="hideBlocked" type="checkbox" checked> Hide blocked / in progress</label>
+            <label><input id="hideBlocked" type="checkbox" checked> Hide blocked issues, work in progress and dashboards</label>
           </fieldset>
           <p class="sub">Profile changes apply here instantly and stay in this browser.</p>
         </div>
@@ -102,6 +114,15 @@
       <label for="skills">Skills <span class="sub">· comma separated</span></label>
       <input id="skills" type="text" placeholder="React, TypeScript, Python" maxlength="600" autocomplete="off">
       <div class="sub" id="profileHint"></div>
+      <details id="skillLookup">
+        <summary>Suggest skills from GitHub</summary>
+        <p class="sub">Optional. Send a username to GitHub to see primary languages from up to 30 recent public repositories. Only the skills you add are saved here.</p>
+        <label for="githubLogin">GitHub username or profile URL</label>
+        <input id="githubLogin" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="100" placeholder="@username">
+        <button type="button" class="soft" id="suggestSkills">Find languages</button>
+        <p class="sub" id="skillStatus" role="status" hidden></p>
+        <ul id="skillChoices" hidden></ul>
+      </details>
       <button class="link" id="resetProfile">Reset profile</button>
     </div>
     <div id="discoverFields" hidden><label for="language">Repository language <span class="sub">· optional</span></label>

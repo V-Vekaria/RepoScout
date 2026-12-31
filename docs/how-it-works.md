@@ -47,11 +47,17 @@ This optional action uses up to four public API requests. Complete results with 
 
 ## Search and matching
 
+**Suggest skills from GitHub** is optional. Only **Find languages** or Enter in the username field sends the handle to [GitHub's public repository list](https://docs.github.com/en/rest/repos/repos#list-repositories-for-a-user). One request reads up to 30 recently pushed repositories owned by the named profile. RepoScout skips forks, mirrors, archived or disabled projects and records without a usable primary language. It groups the results by language, showing up to six suggestions with a count and one example each. These are project counts. They cannot establish individual authorship or proficiency.
+
+The lookup does not change the profile until you choose a language. Equivalent skill names such as JS and JavaScript count once. You can remove an added language in Skills or reset your profile. The handle and results are discarded when the lookup is closed. A manual profile works without this request.
+
 Repository mode requests the most recently updated open items, up to 100 per page, and removes pull requests. **Items examined** includes PRs. Numbers in the UI describe loaded pages. An issue URL also checks the specific number, independently of page position.
 
 Discovery uses [GitHub issue search](https://docs.github.com/en/search-github/searching-on-github/searching-issues-and-pull-requests) for open, unassigned issues in non-archived projects. It excludes linked PRs using GitHub’s search qualifier and looks for at least one of the label variants in [github.js](../github.js), such as good first issue, help wanted and contribution welcome. It has no star threshold. A cross-reference can still surface during the detailed check. Discovery and comparison group results by repository and initially show up to three issues per group. **Load more** requests additional pages when available.
 
-By default, search hides assigned issues and ones marked blocked or in progress. Saved issues show those changes. Text search covers title, description, labels, number and repository name. Eligibility filters run before scoring. With Best fit, visible candidates with a known stop condition move below the other candidates. Recently updated ignores points for ordering.
+By default, search hides assigned issues and ones marked blocked or in progress. It also hides recognised dependency and pull request dashboards. Both the title and the opening text must match a known inventory format. Package names and PR titles in these lists do not count as skills. Saved and shared issues keep these records visible for review.
+
+**Unassigned only** keeps open issues without an assignee. Text search covers title, description, labels, number and repository name. Eligibility filters run before scoring. With Best fit, visible candidates with a known stop condition move below the other candidates. Recently updated ignores points for ordering.
 
 | Signal | Points |
 | --- | ---: |
@@ -67,7 +73,7 @@ By default, search hides assigned issues and ones marked blocked or in progress.
 | Each matched skill, up to three | +3 |
 | Matching interest | +4 |
 
-Explicit experience labels such as Medium take precedence over general starter labels. Unspecified difficulty contributes zero. Skill and interest detection prioritises task titles, labels and requirements, then considers descriptions. It skips common forms, quoted text, fenced examples, link destinations and excluded sections. The [evidence rules](../core.js) are English heuristics. Unusual label names, sarcasm, negation and unrelated mentions can still mislead them.
+Explicit experience labels such as Medium take precedence over general starter labels. Unspecified difficulty contributes zero. Skill and interest detection prioritises task titles, labels and requirements, then considers descriptions. An exact **design** label counts as design evidence. A phrase like “design a database” alone does not. Matching skips common forms, quoted text, fenced examples, link destinations and excluded sections. The [evidence rules](../core.js) are English heuristics. Unusual label names, sarcasm, negation and unrelated mentions can still mislead them.
 
 ## Checks and their limits
 
@@ -89,13 +95,33 @@ The code compares reviewed guide file revisions before using project-specific as
 
 A **possible claim** is a reason to check the discussion. It is not an assignment. RepoScout looks for self-assignment commands on their own line, explicit requests and statements about work or a prepared patch. It ignores common code examples and quotes. A withdrawal, unassignment event or named expiration clears only the relevant person's earlier request. Check the source comment before deciding whether to move on. The parser can miss expressions in other languages or mistake discussion for intent.
 
-An update such as “I can’t work on this until Friday” keeps the earlier claim visible. An explicit withdrawal such as “Please unassign me” can still clear it. Direct requests in the issue or from maintainers to leave a task unassigned take precedence. A `triage-needed` label also puts work on hold. An `automated-triage` label alone does not.
+An update such as “I can’t work on this until Friday” keeps the earlier claim visible. So does a conditional request such as “Please unassign me if I miss the deadline”. A direct “Please unassign me” can clear that person’s earlier claim. When another contributor has already posted one of RepoScout’s suggested comments, the check flags their interest and omits a duplicate draft. Missing comment text or author information prevents a positive recommendation.
+
+Direct requests in the issue or from maintainers to leave a task unassigned take precedence. A `triage-needed` label also puts work on hold. An `automated-triage` label alone does not.
 
 For other projects, inspect the linked contribution guide manually. RepoScout does not know your identity, assignment quota or eligibility. Some PRs and claims have no visible reference in the issue timeline. A reference may cover only part of a task. Confirm scope with the maintainer.
 
+## Organising a shortlist
+
+Use **Compare repos** to share whole projects. To suggest particular tasks, bookmark them and open **Saved → Share issues**. Select up to eight items. The picker includes all bookmarks, including ones outside your current filters. No items are selected by default. You can copy a link or a Markdown list of original GitHub URLs with a link back to RepoScout.
+
+Recipients see the exact repository names and issue numbers before any request. **Load shared issues** reads only those items. Closed, blocked and assigned issues stay visible by default. A failed lookup can be retried separately. Each recipient can check a task for claims and related pull requests, apply their own profile and save individual issues. Sharing a list never reserves work.
+
+When you open a downloaded HTML file, **Copy GitHub links** copies direct links to the selected repositories or issues. Markdown also omits the local file path. On a web server, list links keep the app’s host and path and remove URL credentials, query parameters and previous fragments.
+
+## Change alerts
+
+Open Saved and choose **Watch** on up to three individual issues. The selection lives in memory for this view. Each automatic check reads one [public issue](https://docs.github.com/en/rest/issues/issues#get-an-issue) per selection. The timer runs every 15 minutes and skips checks while the tab is hidden, a dialog is open or a list is loading. **Check now** lets you request a check immediately.
+
+Changes to issue state, assignment, locking, labels, comment count or issue text appear in the alert panel. A changed timestamp with no visible difference gets a general update notice. Changes between checks may be missed.
+
+Opening a report while an alert is running waits for that result before showing a cached checklist. An update or failed lookup retires the checklist. During this visit, the issue stays out of **Check another** suggestions until a fresh check. A visible blocker such as a new assignment takes priority. Otherwise **Recheck needed** reminds you of any previous claim or PR warning. Open the issue to recheck discussion, project rules and repository status.
+
+**Stop watching** removes one selection. **Stop all**, leaving Saved, refreshing the list or an API failure ends the session. No system notifications, background service or messaging permissions are involved.
+
 ## Data boundaries
 
-Profile preferences and saved issue keys, titles and basic status stay in browser storage. A shared list contains only public repository names in its URL fragment. Opening it asks the recipient to review the names before calling GitHub. Sharing an exported report can reveal matched skills and selected preferences. Read it before forwarding.
+Profile preferences and saved issue keys, titles and basic status stay in browser storage. Shared list links include public repository names and, for issue lists, issue numbers in the URL fragment. Shortlists omit titles, rankings, filters, profile details and alert selections. An individual issue report can reveal matched skills and selected preferences. Read it before forwarding.
 
 Public lookups send repository paths, requested issue numbers, search qualifiers and any optional language directly to GitHub. The app omits credentials. [GitHub applies request limits](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api) to anonymous clients, including shared connections. The app shows a retry option when calls fail. Private repositories are unsupported. Profiles are local to a browser origin, so use separate browser profiles on a shared device.
 

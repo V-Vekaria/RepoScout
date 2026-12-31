@@ -34,11 +34,33 @@ function client(request = root.fetch.bind(root)) {
         const msg = until ? ' Retry after '+new Date(until*1000).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})+'.' : ' Try again later.';
         throw Error('GitHub denied or rate-limited this request.'+msg);
       }
+      if (code===404 && path.startsWith('/users/')) throw Error('No public profile found. Check the GitHub username.');
       if (code===404) throw Error('Repository or issue not found. Check that it is public.');
       if (code===422) throw Error('GitHub could not run that search. Try another language or a repository link.');
       throw Error('GitHub returned HTTP '+code+'. Retry in a moment.');
     }
     return {data:await response.json(),link:response.headers?.get('link') || ''};
+  }
+  // This optional read uses only the handle. Never fetch a URL from the field.
+  async function suggestSkills(input,signal) {
+    const match=String(input||'').trim().match(/^(?:@|https:\/\/github\.com\/)?([a-z0-9]+(?:-[a-z0-9]+)*)\/?$/i);
+    if(!match || match[1].length>39)throw Error('Enter a GitHub username or public profile URL.');
+    const login=match[1].toLowerCase();
+    const {data}=await get('/users/'+login+'/repos?type=owner&sort=pushed&direction=desc&per_page=30',signal);
+    if(!Array.isArray(data))throw Error('GitHub returned an incomplete repository list.');
+    const seen=new Set(), groups=new Map();
+    for(const row of data.slice(0,30)){
+      if(row?.private!==false || row.fork!==false || row.archived!==false || row.disabled!==false || row.mirror_url)continue;
+      const name=row.full_name, language=row.language;
+      if(typeof name!=='string'||name.split('/')[0].toLowerCase()!==login||seen.has(name.toLowerCase()))continue;
+      try{safeRepo(name);}catch{continue;}
+      if(typeof language!=='string'||!/^[-a-z0-9+#. ]{1,50}$/i.test(language)||!language.trim())continue;
+      seen.add(name.toLowerCase());
+      const key=language.trim().toLowerCase();
+      if(!groups.has(key))groups.set(key,{language:language.trim(),count:0,example:name});
+      groups.get(key).count++;
+    }
+    return [...groups.values()].sort((a,b)=>b.count-a.count||a.language.localeCompare(b.language)).slice(0,6);
   }
   async function list(repo, page=1, signal) {
     const r = await get('/repos/'+safeRepo(repo)+'/issues?state=open&sort=updated&direction=desc&per_page='+pageSize+'&page='+number(page),signal);
@@ -113,8 +135,12 @@ function client(request = root.fetch.bind(root)) {
     ]);
     if (signal?.aborted) throw signal.reason;
     if (thread.status==='fulfilled' && Array.isArray(thread.value.data)) {
-      info.events=thread.value.data;
-      if (thread.value.link.includes('rel="next"') || info.events.length===100 ||
+      // A deleted author or missing body can hide a claim. Keep usable
+      // evidence for explicit stops while preventing a positive result.
+      const events=thread.value.data;
+      info.events=events.filter(e=>typeof e?.event==='string' &&
+        (e.event!=='commented' || (typeof e.body==='string' && typeof e.user?.login==='string' && e.user.login.trim())));
+      if (thread.value.link.includes('rel="next"') || events.length>=100 || info.events.length!==events.length ||
           info.events.filter(e=>e.event==='commented').length<item.comments)
         info.problems.push('Only part of this discussion was available.');
     } else info.problems.push('Timeline unavailable. '+(thread.reason?.message||''));
@@ -125,7 +151,7 @@ function client(request = root.fetch.bind(root)) {
     info.checked=Date.now();
     return {item,decision:rules.assess(item,info)};
   }
-  return {one,list,check,discover,sources:sources.sourceClient(get)};
+  return {one,list,check,discover,suggestSkills,sources:sources.sourceClient(get)};
 }
 const api={client};
 if(typeof module!=='undefined') module.exports=api; else root.ScoutGitHub=api;

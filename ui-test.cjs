@@ -33,14 +33,22 @@ function setup(request=async()=>{throw Error('unexpected network request');},sto
     const n=e[m[3]]=new Element(m[1]);n.hidden=/\bhidden\b/.test(m[2]);n.checked=/\bchecked\b/.test(m[2]);
   }
   e.sort.value='fit';
-  const document={body:new Element('body'),getElementById:id=>e[id],querySelector:()=>new Element(),querySelectorAll:selector=>selector==='[data-issue-key]'?e.issues.flat.filter(n=>n.dataset.issueKey):[],createElement:tag=>new Element(tag)};
+  const document={body:new Element('body'),getElementById:id=>e[id],querySelector:()=>new Element(),querySelectorAll:selector=>selector==='[data-issue-key]'?e.issues.flat.filter(n=>n.dataset.issueKey):selector==='[data-watch]'?e.issues.flat.filter(n=>n.dataset.watch):[],createElement:tag=>new Element(tag)};
+  e.document=document;
+  e.timers=new Set();
   const ctx={document,URL,Date,Blob,AbortController,AbortSignal,clearTimeout,atob,TextDecoder,
-    setTimeout:(f,n)=>setTimeout(f,n).unref(),scrollTo(){},history:{replaceState(){}},
+    setTimeout:(f,n)=>{
+      if(n!==900000)return setTimeout(f,n).unref();
+      const timer=()=>{e.timers.delete(timer);return f();};
+      e.timers.add(timer);return timer;
+    },scrollTo(){},history:{replaceState(){}},
     localStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)},
     location:{hash,href:'https://example.org/RepoScout/?other=x'+hash,pathname:'/RepoScout/',search:''},
     navigator:{clipboard:{writeText:async txt=>{e.copied=txt;}}},
     fetch:async(url,opts)=>{e.requests.push(url);return request(url,opts);}
   };
+  e.location=ctx.location;
+  ctx.clearTimeout=t=>{if(!e.timers.delete(t))clearTimeout(t);};
   ctx.window=ctx;vm.createContext(ctx);
   for(const m of html.matchAll(/<script>([\s\S]*?)<\/script>/g))vm.runInContext(m[1],ctx);
   e.submit=value=>{e.repo.value=value;return e.repoForm.onsubmit({preventDefault(){}});};
@@ -106,6 +114,48 @@ test('preferences change rank, persist on this device and can be reset',()=>{
   assert.equal(setup().experience.value,'any');
   other.resetProfile.click();assert.equal(store.size,0);
 });
+const languages=['TypeScript','Python'].map((language,i)=>({language,full_name:'SampleUser/project'+i,private:false,disabled:false,fork:false,archived:false}));
+test('profile suggestions are opt-in, evidence linked and never store a handle or change a level',async()=>{
+  const e=setup(()=>reply(languages));
+  e.profileBtn.click();e.set('skills','TS, React');e.set('experience','advanced');e.set('interest','frontend');
+  e.skillLookup.open=true;e.githubLogin.value='@SampleUser';e.githubLogin.oninput();
+  assert.equal(e.requests.length,0);
+  await e.suggestSkills.click();
+  assert.equal(e.requests.length,1);assert.doesNotMatch(e.requests[0],/frontend|advanced|react/i);
+  assert(e.skillChoices.flat.some(x=>x.href==='https://github.com/SampleUser/project1'));
+  assert(e.skillChoices.button(/Added · TypeScript/).disabled);
+  assert.equal(e.skills.value,'TS, React');
+  e.skillChoices.button(/Add Python/).click();assert.equal(e.skills.value,'TS, React, Python');
+  assert(e.skillChoices.button(/Added · Python/).disabled);
+  e.submitForm.click();assert.equal(e.githubLogin.value,'');assert(e.skillChoices.hidden);
+  assert.doesNotMatch(JSON.stringify([...e.store]),/sampleuser|project1/i);
+  const reopened=setup(undefined,e.store);
+  assert.equal(reopened.experience.value,'advanced');assert.equal(reopened.interest.value,'frontend');
+  assert.equal(reopened.skills.value,'ts, react, python');
+});
+test('editing a handle or resetting a profile cancels delayed public results',async()=>{
+  for(const cancel of [e=>e.githubLogin.oninput(),e=>e.close.click(),e=>e.resetProfile.click()]){
+    let finish;
+    const e=setup(()=>new Promise(resolve=>{finish=resolve;}));
+    e.profileBtn.click();e.githubLogin.value='SampleUser';
+    const pending=e.suggestSkills.click();cancel(e);
+    finish(reply(languages));await pending;
+    assert(e.skillChoices.hidden);assert.equal(e.skillChoices.children.length,0);
+    assert.equal(e.suggestSkills.disabled,false);assert.equal(e.store.size,0);
+  }
+});
+test('public lookup failure and the skill limit preserve manual entries and matching controls',async()=>{
+  let limit=true;
+  const e=setup(()=>limit?reply({},429):reply(languages));
+  e.demo.click();const current=Array.from({length:12},(_,i)=>'skill'+i).join(', ');
+  e.set('skills',current);e.githubLogin.value='SampleUser';await e.suggestSkills.click();
+  assert.match(e.skillStatus.textContent,/rate-limited/);
+  limit=false;await e.suggestSkills.click();e.skillChoices.button(/Add Python/).click();
+  assert.equal(e.skills.value,current);assert.match(e.skillStatus.textContent,/12 skills/);
+  e.set('skills','');e.skillChoices.button(/Add Python/).click();e.strict.click();
+  assert.match(e.issues.text,/Clarify local setup/);assert.doesNotMatch(e.issues.text,/Improve error message/);
+  assert.equal(e.requests.length,2);
+});
 test('four-case replay switches from ranking to zero to one match without changing the level',async()=>{
   const e=setup(undefined,new Map(),'#replay');e.set('experience','advanced');e.set('interest','frontend');
   assert.equal(e.results.textContent,'4 of 4 issues');assert.match(e.issues.children[0].text,/#25/);
@@ -170,6 +220,25 @@ test('revealing a triage hold clears the filter notice and keeps the search warn
   assert.doesNotMatch(e.notice.textContent,/outside your current filters/);
   assert.match(e.notice.textContent,/partial search/);
 });
+test('a shared design task matches by label while the tracking dashboard stays reviewable',async()=>{
+  const task=raw(1,{title:'Improve the weekly digest',body:'Simplify the summary.',labels:['design']});
+  const tracking=raw(2,{title:'Dependency Dashboard',body:'This issue lists Renovate updates and detected dependencies.\n- @sample-ui/react-dialog'});
+  const e=setup(url=>{
+    if(url.endsWith('/repos/a/b'))return repoReply();
+    if(url.includes('/community'))return reply({files:{contributing:{html_url:'https://github.com/a/b/blob/main/CONTRIBUTING.md'}}});
+    if(url.includes('/timeline'))return reply([]);
+    return reply(url.endsWith('/1')?task:tracking);
+  },new Map(),'#issues=a%2Fb%231%2Ca%2Fb%232');
+  await e.plan.button(/Load shared issues/).click();
+  e.set('interest','design');e.strict.click();
+  assert.equal(e.results.textContent,'Profile matches · 1 of 2');
+  assert.match(e.issues.text,/Improve the weekly digest/);assert.doesNotMatch(e.issues.text,/Dashboard/);
+  await e.issues.button(/Check issue/).click();
+  assert.doesNotMatch(e.plan.text,/Check another/);e.close.click();
+  e.ranked.click();await e.issues.flat.find(n=>n.dataset.issueKey==='a/b#2').click();
+  assert.match(e.plan.text,/Tracking dashboard/);assert.match(e.plan.text,/Download report/);
+  assert.doesNotMatch(e.plan.text,/Download checklist|Suggested comment/);
+});
 test('an older response cannot replace the active project',async()=>{
   let release;const slow=new Promise(resolve=>{release=resolve;});
   const e=setup(url=>url.includes('old/')?slow:reply([raw(8)]));
@@ -211,6 +280,253 @@ test('saved issues show status changes after reopening and support removal',asyn
   await e.saved.click();assert.match(e.issues.text,/Changed since saving: Closed/);
   e.issues.flat.find(n=>n.className==='bookmark').click();assert(e.savedCount.hidden);assert.match(e.issues.text,/bookmark/);
 });
+function storedIssues(n=1){
+  const items=Array.from({length:n},(_,i)=>({key:'a/b#'+(i+1),title:'Saved',state:'preview'}));
+  return new Map([['reposcout.saved.v2',JSON.stringify(items)]]);
+}
+const watchOf=(e,n=1)=>e.issues.flat.find(x=>x.dataset.watch==='a/b#'+n);
+test('shortlist links and Markdown include only explicitly chosen public IDs',async()=>{
+  const store=storedIssues(9);
+  const e=setup(url=>reply(raw(+url.split('/').pop(),{title:'Private title [spoof](https://example.net)'})),store,'#demo');
+  e.set('skills','secret-skill');
+  await e.saved.click();watchOf(e,2).click();
+  e.query.value='Private';e.query.oninput();
+  const before=JSON.stringify([...store]);
+  e.tools.button(/Share issues/).click();
+  const boxes=e.plan.flat.filter(n=>n.type==='checkbox');
+  const toggle=i=>{boxes[i].checked=!boxes[i].checked;boxes[i].onchange();};
+  const copy=e.plan.button(/Copy shortlist/),markdown=e.plan.button(/Copy Markdown/);
+  assert.equal(boxes.length,9);assert(boxes.every(n=>!n.checked));assert(copy.disabled&&markdown.disabled);
+  toggle(8);toggle(0);await copy.click();
+  assert.equal(e.copied,'https://example.org/RepoScout/#issues=a%2Fb%231%2Ca%2Fb%239');
+  await markdown.click();
+  assert.match(e.copied,/https:\/\/github.com\/a\/b\/issues\/1>/);
+  assert.match(e.copied,/https:\/\/github.com\/a\/b\/issues\/9>/);
+  assert.doesNotMatch(e.copied,/Private|spoof|secret-skill|issues\/2|%232|other=|#demo|watch/i);
+  for(let i=1;i<7;i++)toggle(i);
+  assert(boxes[7].disabled);assert.match(e.plan.text,/8 of 8 selected/);
+  toggle(0);assert(!boxes[7].disabled);toggle(7);
+  assert.equal(e.requests.length,6);assert.equal(JSON.stringify([...store]),before);
+  e.close.click();e.tools.button(/Share issues/).click();assert(e.plan.button(/Copy shortlist/).disabled);
+});
+test('a downloaded copy shares GitHub links without revealing the local file path',async()=>{
+  const e=setup(url=>reply(url.endsWith('/1')?raw():[raw()]),storedIssues(),'#repos=a%2Fb%2Cc%2Fd');
+  e.location.href='file:///Users/Example/Documents/RepoScout/index.html#repos=a%2Fb%2Cc%2Fd';
+  await e.submitForm.click();await e.tools.button(/Copy/).click();
+  assert.equal(e.copied,'https://github.com/a/b\nhttps://github.com/c/d');
+  await e.saved.click();e.tools.button(/Share issues/).click();
+  const box=e.plan.flat.find(n=>n.type==='checkbox');
+  box.checked=true;box.onchange();
+  await e.plan.button(/Copy GitHub links/).click();
+  assert.equal(e.copied,'https://github.com/a/b/issues/1');
+  await e.plan.button(/Copy Markdown/).click();
+  assert.match(e.copied,/https:\/\/github.com\/a\/b\/issues\/1>/);
+  assert.doesNotMatch(e.copied,/file:|Users|Example|Documents|index\.html|Review in RepoScout/);
+  assert.equal(e.requests.length,3);
+});
+test('hosted list links strip URL credentials, query strings and previous fragments',async()=>{
+  const e=setup(url=>reply(url.endsWith('/1')?raw():[raw()]),storedIssues(),'#repos=a%2Fb');
+  e.location.href='https://reader:example@example.org/app/?filter=private#demo';
+  await e.submitForm.click();await e.tools.button(/Copy list/).click();
+  assert.equal(e.copied,'https://example.org/app/#repos=a%2Fb');
+  await e.saved.click();e.tools.button(/Share issues/).click();
+  const box=e.plan.flat.find(n=>n.type==='checkbox');
+  box.checked=true;box.onchange();
+  await e.plan.button(/Copy shortlist/).click();
+  assert.equal(e.copied,'https://example.org/app/#issues=a%2Fb%231');
+  await e.plan.button(/Copy Markdown/).click();
+  assert.match(e.copied,/\(https:\/\/example.org\/app\/#issues=a%2Fb%231\)/);
+  assert.doesNotMatch(e.copied,/reader|filter=|private|#demo/);
+});
+test('invalid lists and dismissed review dialogs make no requests',()=>{
+  for(const hash of ['#issues=','#issues=%E0','#issues=bad','#issues=a/b#1,a/b#1','#issues=a/b#1,c/d#0','#issues='+'a'.repeat(4100)]){
+    const e=setup(undefined,new Map(),hash);
+    assert.match(e.status.text,/Invalid shortlist/);assert(!e.modal.open);assert.equal(e.requests.length,0);
+  }
+  const e=setup(undefined,new Map(),'#issues=a%2Fb%231');
+  assert(e.modal.open);e.close.click();assert(!e.welcome.hidden);assert.equal(e.requests.length,0);
+});
+test('review precedes individual lookups, preserves recipient preferences and shows unavailable items',async()=>{
+  const store=new Map([['reposcout.contributor-profile.v1',JSON.stringify({skills:['python']})]]);
+  const e=setup(url=>reply(raw(1,url.includes('/a/b/')?{state:'closed'}:{assignees:[{login:'dev'}],labels:['blocked']})),store,
+    '#issues=A%2Fb%231%2Cc%2Fd%231');
+  assert(e.modal.open);assert.match(e.plan.text,/a\/b#1.*c\/d#1/);assert.equal(e.requests.length,0);
+  await e.plan.button(/Load shared issues/).click();
+  assert.deepEqual(e.requests,['https://api.github.com/repos/a/b/issues/1','https://api.github.com/repos/c/d/issues/1']);
+  assert.equal(e.workTitle.text,'Shared issues');assert.match(e.notice.text,/claims/);
+  assert.match(e.summary.text,/2 shared · 2 loaded · 0 unassigned/);assert.equal(e.results.text,'2 of 2 issues');
+  assert.match(e.issues.text,/a\/b #1/);assert.match(e.issues.text,/c\/d #1/);assert.match(e.issues.text,/Closed/);
+  assert.equal(e.skills.value,'python');assert.equal(store.size,1);assert(e.alertPanel.hidden);
+  e.unassigned.checked=true;e.unassigned.onchange();assert.equal(e.results.text,'0 of 2 issues');
+  e.resetFilters.click();assert.equal(e.results.text,'2 of 2 issues');
+  e.issues.flat.find(n=>n.className==='bookmark').click();assert.equal(e.savedCount.textContent,1);
+  await e.tools.button(/Refresh/).click();assert.equal(e.requests.length,4);assert.equal(e.results.text,'2 of 2 issues');
+});
+test('shared lists keep successful results and retry only the failed issue',async()=>{
+  let fail=true;
+  const e=setup(url=>url.endsWith('/2')&&fail?reply({},404):reply(raw(+url.split('/').pop())),new Map(),'#issues=a/b#1,a/b#2');
+  await e.plan.button(/Load shared issues/).click();
+  assert.match(e.summary.text,/2 shared · 1 loaded/);assert.match(e.errors.text,/a\/b#2/);
+  assert.doesNotMatch(e.errors.text,/Remove saved/);
+  fail=false;await e.errors.button(/Retry/).click();
+  assert.equal(e.requests.length,3);assert(e.requests.at(-1).endsWith('/a/b/issues/2'));
+  assert.match(e.summary.text,/2 shared · 2 loaded/);assert.equal(e.errors.children.length,0);
+});
+test('checking a newly closed shared issue keeps its report and card in the list',async()=>{
+  let closed=false;
+  const e=setup(url=>url.endsWith('/repos/a/b')?repoReply():url.includes('/timeline')?reply([]):url.includes('/community')?reply({}):
+    reply(raw(1,{state:closed?'closed':'open'})),new Map(),'#issues=a/b#1');
+  await e.plan.button(/Load shared issues/).click();closed=true;
+  await e.issues.button(/Check issue/).click();
+  assert.match(e.plan.text,/Closed/);assert.match(e.issues.text,/Closed/);assert.equal(e.results.text,'1 of 1 issue');
+  assert.doesNotMatch(e.plan.text,/Download checklist|Suggested comment/);
+});
+test('change alerts require opt-in, cap requests at three and pause while hidden',async()=>{
+  const store=storedIssues(4),before=JSON.stringify([...store]);
+  let changed=false;
+  const e=setup(url=>reply(raw(+url.split('/').pop(),changed?{comments:4}:{})),store);
+  await e.saved.click();assert(!e.alertPanel.hidden);assert.equal(e.timers.size,0);
+  for(const n of [1,2,3])watchOf(e,n).click();
+  assert(watchOf(e,4).disabled);assert.equal(e.requests.length,4);assert.equal(e.timers.size,1);
+  const run=()=>[...e.timers][0]();
+  e.document.hidden=true;await run();assert.equal(e.requests.length,4);
+  e.document.hidden=false;changed=true;await run();
+  assert.equal(e.requests.length,7);assert.match(e.alertItems.text,/Comments 0 → 4/);
+  assert.match(e.alertSummary.textContent,/3 issues changed/);assert.equal(JSON.stringify([...store]),before);
+  watchOf(e,1).click();assert(!watchOf(e,4).disabled);await e.checkChanges.click();
+  assert.equal(e.requests.length,9);
+  e.stopWatching.click();assert.equal(e.timers.size,0);assert.equal(e.alertItems.children.length,0);
+  watchOf(e,4).click();e.startOver.click();assert.equal(e.timers.size,0);
+  await e.saved.click();assert(e.alertControls.hidden);
+});
+test('change alerts retire a cached checklist when an assignee appears',async()=>{
+  let assigned=false;
+  const e=setup(url=>{
+    if(url.endsWith('/repos/a/b'))return repoReply();
+    if(url.includes('/timeline'))return reply([]);
+    if(url.includes('/community'))return reply({files:{contributing:{html_url:'https://github.com/a/b/blob/main/CONTRIBUTING.md'}}});
+    return reply(raw(1,assigned?{assignees:[{login:'dev'}]}:{}));
+  },storedIssues());
+  await e.saved.click();watchOf(e).click();await e.issues.button(/Check issue/).click();
+  assert.match(e.plan.text,/Download checklist/);
+  const requests=e.requests.length;await [...e.timers][0]();
+  assert.equal(e.requests.length,requests);
+  e.close.click();assigned=true;await e.checkChanges.click();
+  assert.match(e.alertItems.text,/Assigned/);assert.doesNotMatch(e.issues.text,/Review check/);
+  await e.alertItems.button(/a\/b #1/).click();assert.match(e.plan.text,/Assigned to @dev/);
+  assert.doesNotMatch(e.plan.text,/Download checklist/);
+  assert.doesNotMatch(e.alertItems.text,/Assigned/);
+});
+test('a watch update cannot turn a possible claim into a suggested alternative',async()=>{
+  let version=0,released=false;
+  const claim={event:'commented',body:'Can I request assignment?',user:{login:'dev'}};
+  const e=setup(url=>{
+    if(url.endsWith('/repos/a/b'))return repoReply();
+    if(url.includes('/community'))return reply({files:{contributing:{html_url:'https://github.com/a/b/blob/main/CONTRIBUTING.md'}}});
+    if(url.includes('/timeline'))return reply(url.includes('/1/')?[claim,...(released?[{...claim,body:'/unassign'}]:[])]:[]);
+    const id=Number(url.split('/').pop());
+    return reply(raw(id,{comments:id===1?(released?2:1):0,title:'Revision '+version}));
+  },storedIssues(2));
+  const inspect=n=>e.issues.flat.find(x=>x.dataset.issueKey==='a/b#'+n).click();
+  await e.saved.click();watchOf(e).click();await inspect(1);assert.match(e.plan.text,/Possible claim/);e.close.click();
+  for(version=1;version<=2;version++)await e.checkChanges.click();
+  assert.match(e.issues.text,/Recheck needed/);assert.match(e.issues.text,/Possible claim/);
+  await inspect(2);assert.doesNotMatch(e.plan.text,/Check another/);e.close.click();
+  released=true;await inspect(1);assert.match(e.plan.text,/Download checklist/);
+  assert.doesNotMatch(e.issues.text,/Recheck needed|Possible claim/);e.close.click();
+  await inspect(2);assert.match(e.plan.text,/Check another · #1/);
+});
+test('a failed watch or manual recheck retires a recently positive checklist until the next full check',async()=>{
+  for(const trigger of ['watch','manual']){
+    let fail=false,assigned=false;
+    const e=setup(url=>{
+      if(url.endsWith('/repos/a/b'))return repoReply();
+      if(url.includes('/community'))return reply({files:{contributing:{html_url:'https://github.com/a/b/blob/main/CONTRIBUTING.md'}}});
+      if(url.includes('/timeline'))return reply([]);
+      return fail?reply({},429):reply(raw(1,assigned?{assignees:[{login:'other'}]}:{}));
+    },storedIssues());
+    await e.saved.click();watchOf(e).click();await e.issues.button(/Check issue/).click();
+    assert.match(e.plan.text,/Download checklist/);fail=true;
+    if(trigger==='watch'){
+      e.close.click();await e.checkChanges.click();assert.match(e.alertSummary.text,/Alerts stopped/);
+    }else{
+      await e.plan.button(/Recheck now/).click();assert.match(e.plan.text,/Check incomplete/);e.close.click();
+    }
+    assert.match(e.issues.text,/Recheck needed/,trigger);assert.doesNotMatch(e.issues.text,/Review check|Review rules/);
+    fail=false;assigned=true;await e.issues.button(/Check issue/).click();
+    assert.match(e.plan.text,/Assigned to @other/);assert.doesNotMatch(e.plan.text,/Download checklist/);
+    assert.equal(e.requests.filter(url=>url.endsWith('/repos/a/b')).length,2);
+  }
+});
+test('reviewing a cached report during an alert waits for the result and respects a rate limit',async()=>{
+  for(const failure of [false,true]){
+    let finish,lookup=0;
+    const e=setup(url=>{
+      if(url.endsWith('/repos/a/b'))return repoReply();
+      if(url.includes('/community'))return reply({files:{contributing:{html_url:'https://github.com/a/b/blob/main/CONTRIBUTING.md'}}});
+      if(url.includes('/timeline'))return reply([]);
+      if(++lookup===3)return new Promise(resolve=>{finish=resolve;});
+      return reply(raw(1,lookup>3?{assignees:[{login:'other'}]}:{}));
+    },storedIssues());
+    await e.saved.click();watchOf(e).click();await e.issues.button(/Check issue/).click();
+    assert.match(e.plan.text,/Download checklist/);e.close.click();
+    const poll=e.checkChanges.click(),review=e.issues.button(/Review check/).click();
+    assert.doesNotMatch(e.plan.text,/Download checklist/);
+    finish(failure?reply({},429):reply(raw(1,{assignees:[{login:'other'}]})));
+    await Promise.all([poll,review]);
+    assert.doesNotMatch(e.plan.text,/Download checklist/);
+    if(failure){
+      assert.equal(lookup,3);assert.match(e.plan.text,/rate-limited/);
+      assert.match(e.alertSummary.text,/Alerts stopped/);assert.equal(e.timers.size,0);
+    }else{
+      assert.match(e.plan.text,/Assigned to @other/);assert.equal(lookup,4);
+    }
+  }
+});
+test('a pending alert is not a suggested alternative and cannot replace a different report',async()=>{
+  let finish,lookups=0;
+  const e=setup(url=>{
+    if(url.endsWith('/repos/a/b'))return repoReply();
+    if(url.includes('/community'))return reply({files:{contributing:{html_url:'https://github.com/a/b/blob/main/CONTRIBUTING.md'}}});
+    if(url.includes('/timeline'))return reply([]);
+    const n=Number(url.split('/').pop());
+    if(n===1 && ++lookups===2)return new Promise(resolve=>{finish=resolve;});
+    return reply(raw(n));
+  },storedIssues(2));
+  await e.saved.click();watchOf(e).click();const poll=e.checkChanges.click();
+  const inspect=n=>e.issues.flat.find(x=>x.dataset.issueKey==='a/b#'+n).click();
+  const first=inspect(1);e.close.click();await inspect(2);
+  assert.match(e.plan.text,/Fix bug 2/);assert.doesNotMatch(e.plan.text,/Check another/);
+  finish(reply(raw(1,{state:'closed'})));await Promise.all([first,poll]);
+  assert.equal(lookups,2);assert.match(e.plan.text,/Fix bug 2/);assert.match(e.issues.text,/Closed/);
+});
+test('an alert that already started keeps its result without interrupting a share dialog',async()=>{
+  let finish,calls=0;
+  const e=setup(()=>++calls===2?new Promise(resolve=>{finish=resolve;}):reply(raw()),storedIssues());
+  await e.saved.click();watchOf(e).click();const poll=e.checkChanges.click();
+  e.tools.button(/Share issues/).click();
+  const box=e.plan.flat.find(n=>n.type==='checkbox');box.checked=true;box.onchange();
+  finish(reply(raw(1,{state:'closed'})));await poll;
+  assert.match(e.plan.text,/1 of 8 selected/);assert(e.modal.open);
+  assert.match(e.issues.text,/Closed/);assert.match(e.alertSummary.text,/1 issue changed/);
+});
+test('unsaving, refreshing or leaving Saved cancels a pending alert without reviving an issue',async()=>{
+  for(const cancel of [e=>e.issues.flat.find(n=>n.className==='bookmark').click(),e=>e.startOver.click(),e=>e.tools.button(/Refresh/).click()]){
+    let finish,calls=0;
+    const e=setup(()=>++calls===2?new Promise(r=>{finish=r;}):reply(raw()),storedIssues());
+    await e.saved.click();watchOf(e).click();const poll=e.checkChanges.click();
+    await cancel(e);finish(reply(raw(1,{title:'Stale response'})));await poll;
+    assert.equal(e.timers.size,0);assert.doesNotMatch(e.issues.text,/Stale response/);
+    assert(e.alertControls.hidden);
+  }
+});
+test('a rate limit stops alert requests and leaves the saved list intact',async()=>{
+  let requests=0;
+  const e=setup(()=>requests++?reply({},429):reply(raw()),storedIssues());
+  await e.saved.click();watchOf(e).click();await e.checkChanges.click();
+  assert.equal(e.timers.size,0);assert.match(e.alertSummary.textContent,/Alerts stopped.*rate-limited/);
+  assert.match(e.issues.text,/Fix bug 1/);assert(e.alertControls.hidden);
+});
 test('loading saved issues uses bounded pages and isolates per-item errors',async()=>{
   const items=Array.from({length:8},(_,i)=>({key:'x/y#'+(i+1),title:'item '+i,state:'preview'}));
   const store=new Map([['reposcout.saved.v2',JSON.stringify(items)]]);
@@ -244,6 +560,29 @@ test('the packaged app suppresses a conflicting draft and links the right claim'
   assert.match(e.plan.text,/Possible claim/);assert(e.plan.flat.some(n=>n.href===target));
   await e.plan.button(/Copy Markdown/).click();assert(e.copied.includes(target));
   assert.match(e.copied,/Pause here/);assert.doesNotMatch(e.copied,/Suggested comment/);
+});
+test('a shared issue suppresses the same assignment request until its author withdraws',async()=>{
+  const repo='open-telemetry/opentelemetry-ecosystem-explorer',url='https://github.com/'+repo;
+  const sha=require('./readiness.js').RULES[repo].sha;
+  const events=[];
+  const e=setup(path=>{
+    if(path.endsWith('/repos/'+repo))return repoReply(repo);
+    if(path.includes('/contents/'))return reply({sha,html_url:url+'/blob/main/CONTRIBUTING.md'});
+    if(path.includes('/timeline'))return reply(events);
+    return reply(raw(1,{labels:['contribution welcome'],comments:events.length}));
+  },new Map(),'#issues='+encodeURIComponent(repo+'#1'));
+  await e.plan.button(/Load shared issues/).click();
+  await e.issues.button(/Check issue/).click();await e.plan.button(/Copy Markdown/).click();
+  const draft=e.copied.split('\n').at(-1);assert.match(draft,/request assignment/);
+  const post=body=>events.push({event:'commented',user:{login:'developer'},body,
+    html_url:url+'/issues/1#issuecomment-'+(events.length+1)});
+  post(draft);post('Please unassign me if I miss the deadline.');
+  await e.plan.button(/Recheck now/).click();await e.plan.button(/Copy Markdown/).click();
+  assert.match(e.plan.text,/Possible claim/);assert(e.copied.includes(events[0].html_url));
+  assert.doesNotMatch(e.copied,/Suggested comment|After approval/);
+  post('Please unassign me from this issue.');
+  await e.plan.button(/Recheck now/).click();await e.plan.button(/Copy Markdown/).click();
+  assert(e.copied.endsWith(draft));assert.doesNotMatch(e.plan.text,/Possible claim/);
 });
 test('the packaged TypeScript report only offers a plan after a milestone is verified',async()=>{
   const rules=require('./readiness.js');
