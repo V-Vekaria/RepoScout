@@ -640,12 +640,14 @@ const RULES = {
 const issueUrl = x => 'https://github.com/'+x.repo+'/issues/'+x.number;
 const guideUrl = repo => 'https://github.com/'+repo+'/contribute';
 const explicitStop = /\b(?:do not|don['’]t|please avoid|never)\s+(?:ask (?:for (?:an? )?(?:assignment|assign)|to be assigned)|claim|request (?:an? )?assignment|assign yourself|work on (?:this|the issue)|submit (?:a )?(?:pr|pull request)|start work)|\b(?:discussion only|not (?:open|available) for (?:assignment|contribution)|tracking issue only|no (?:pr|prs|pull requests) (?:please|wanted|accepted))\b/i;
-const strip = s => String(s || '').replace(/<!--[\s\S]*?-->/g,'').replace(/\x60{3,}[\s\S]*?\x60{3,}/g,'')
-  .replace(/^>.*$/gm,'').replace(/[*_\x60]/g,'').replace(/\s+/g,' ').trim();
+const keepUnassigned=/(?:^|[.!?:;,]\s+)(?:please\s+)?(?:leave|keep) (?:this(?: issue| task)?|it|the issue) unassigned\b/i;
+function restrictsWork(lines){
+  return explicitStop.test(lines.join(' '))||lines.some(line=>keepUnassigned.test(line));
+}
 
 // Commands must stand on their own line. Ignore code examples and blockquotes
 // so that someone explaining how to claim an issue doesn't reserve it.
-function commentLines(markdown) {
+function commentLines(markdown,keepInline=false) {
   const lines=[];
   let fence='';
   for (const raw of String(markdown||'').replace(/<!--[\s\S]*?(?:-->|$)/g,'').split(/\r?\n/)) {
@@ -657,7 +659,8 @@ function commentLines(markdown) {
     const marker=trimmed.match(/^(\x60{3,}|~{3,})/);
     if(marker){fence=marker[1];continue;}
     if(!trimmed||/^(?: {4}|\t|\s*>)/.test(raw))continue;
-    const line=trimmed.replace(/(\x60+).*?\1/g,' ').replace(/https?:\/\/\S+/gi,' ')
+    const prose=keepInline?trimmed.replace(/\x60/g,''):trimmed.replace(/(\x60+).*?\1/g,' ');
+    const line=prose.replace(/https?:\/\/\S+/gi,' ')
       .replace(/[*_]/g,'').replace(/[’‘]/g,"'").replace(/\s+/g,' ').trim();
     if(line)lines.push(line);
   }
@@ -665,8 +668,11 @@ function commentLines(markdown) {
 }
 const selfClaim=/^(?:\/(?:assign|claim)(?: +@me)?|@zulipbot claim)[.!]?$/i;
 const selfRelease=/^(?:\/(?:unassign|unclaim)(?: +@me)?|@zulipbot abandon)[.!]?$/i;
-const withdrawal=/\b(?:i(?:'m| am) (?:no longer working on|stepping (?:away|down) from|unable to work on)|i (?:can(?:not|'t) work on|give up)|i(?:'m| am) giving up) (?:it|this|the issue)\b|\b(?:please unassign me|i (?:withdraw|give up) my claim)\b/i;
-const cannotContinue=/\bi (?:won't be able to|can't|can no longer) (?:take|work on|finish|continue with) (?:this|it|the issue)\b/i;
+const explicitRelease=/\b(?:please unassign me|i (?:withdraw|give up) my claim)\b/i;
+// A contributor who is unavailable today may still own the work. Only infer a
+// withdrawal from a complete statement, without a time limit or plan to return.
+const withdrawal=/\bi(?:(?:'m| am) (?:no longer working on|stepping (?:away|down) from|unable to work on|giving up)| give up| (?:won't be able to|cannot|can't|can no longer) (?:take|work on|finish|continue with)) (?:it|this(?: issue| task)?|the issue)(?: anymore| any more)?[.!]*$/i;
+const resumes=/\b(?:until|for now|right now|today|tonight|temporarily|resume|return|be back|pick (?:this|it) (?:back )?up)\b/i;
 const requestAssignment=/\bassign (?:this (?:issue )?to )?me\b/i;
 const anotherTask=/\b(?:on|for|fixing|take|implementing) (?:some(?:thing)? else|another|a different|other|unrelated)\b/i;
 const workSignals=[
@@ -680,12 +686,13 @@ const workSignals=[
 ];
 function claimAction(lines){
   let action=null;
+  const temporary=resumes.test(lines.join(' '));
   for(const line of lines){
     if(selfRelease.test(line)){action='release';continue;}
     if(selfClaim.test(line)){action='claim';continue;}
     for(const sentence of line.split(/(?<=[.!?;])\s+/)){
       if(anotherTask.test(sentence)||/\b(?:if|unless|suppose|for example|e\.g\.)\s+(?:i|you)\b/i.test(sentence))continue;
-      if(withdrawal.test(sentence)||cannotContinue.test(sentence)){action='release';continue;}
+      if(explicitRelease.test(sentence)||(!temporary&&withdrawal.test(sentence))){action='release';continue;}
       if(/\b(?:do not|don't|never|not to|avoid)\s+assign\b/i.test(sentence))continue;
       if(requestAssignment.test(sentence)||workSignals.some(re=>re.test(sentence)))action='claim';
     }
@@ -711,7 +718,7 @@ function history(events) {
     const lines=commentLines(e.body);
     if(!lines.length)continue;
     const body=lines.join(' ');
-    if(['OWNER','MEMBER','COLLABORATOR'].includes(e.author_association)&&explicitStop.test(body))restriction=e;
+    if(['OWNER','MEMBER','COLLABORATOR'].includes(e.author_association)&&restrictsWork(lines))restriction=e;
     if(e.user.type==='Bot'||/\[bot\]$/.test(author)){
       const cleared=body.match(/^(?:assignment (?:expired|released) for|unassigned)\s+@([\w-]+)/i);
       if(cleared)claims.delete(cleared[1].toLowerCase());
@@ -749,7 +756,7 @@ function assess(x, data) {
   if (x.state!=='open') return report('closed','Closed','GitHub lists this issue as closed.',alternative,'bad');
   if (x.assignees.length) return report('assigned','Assigned','Assigned to '+x.assignees.map(a=>'@'+a).join(', ')+'.',alternative,'bad');
   if (x.locked) return report('locked','Locked','The conversation is locked.',alternative,'bad');
-  if (explicitStop.test(strip(x.title+' '+x.body)) || related.restriction)
+  if (restrictsWork(commentLines(x.title+'\n'+x.body,true)) || related.restriction)
     return report('restricted','Do not claim','The issue or a maintainer explicitly restricts assignment or work.','Read the instruction in context and look for a separate task.','bad');
   if (x.progress)
     return report('progress','In progress','This work is marked as underway despite having no listed assignee.',alternative,'bad');

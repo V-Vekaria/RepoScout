@@ -269,6 +269,41 @@ test('bot chatter, quoted withdrawals and unrelated third-party commands cannot 
   events.push({event:'unassigned',assignee:{login:'Dev'}});
   assert.equal(claimReport(events).code,'request');
 });
+test('a temporary delay keeps the original claim and its evidence until a real release',()=>{
+  const original=comment('Dev','/claim');
+  for(const body of ["I can't work on this until Friday.","I'm unable to work on it this week.",
+    'I won’t be able to work on this issue today.','I can’t work on this for a few days.',
+    "I can't work on this right now, but I'll resume tomorrow.","I can't work on this.\nI'll be back Monday.",
+    'I can’t work on this\nuntil my build passes.','I’m stepping away from this issue for the weekend.',
+    'If I cannot work on this, I will let you know.']){
+    const events=[original,comment('dev',body,{html_url:original.html_url+'2'})];
+    const d=claimReport(events);
+    assert.equal(d.code,'claim',body);assert.equal(d.draft,'');
+    assert(d.links.some(l=>l.url===original.html_url));
+    assert.equal(claimReport([...events,comment('dev','/unassign')]).code,'request');
+  }
+  for(const body of ["I can't work on this anymore.",'I cannot work on it.','I can no longer work on this issue.',
+    "I can't work on this today. Please unassign me.",'I am stepping away from this issue.']){
+    assert.equal(claimReport([original,comment('dev',body)]).code,'request',body);
+  }
+});
+test('direct instructions to keep a task unassigned override labels and claims',()=>{
+  for(const body of ['Please leave this issue unassigned.','Keep this unassigned for discussion.',
+    'Please keep it unassigned.','Leave this task unassigned until triage.','Please do not start working on this.']){
+    const restriction=comment('maintainer',body,{author_association:'MEMBER'});
+    const d=claimReport([comment('other','/claim'),restriction]);
+    assert.equal(d.code,'restricted',body);assert(d.links.some(l=>l.name==='Maintainer comment'));
+    assert.equal(claimReport([],{body}).code,'restricted',body);
+    assert.equal(d.draft,'');assert(d.stop);
+  }
+  for(const body of ["Don't leave this issue unassigned.",'Do not keep it unassigned.',
+    'Can I leave this issue unassigned?', 'Please keep the other issue unassigned.', '> Please keep this issue unassigned.']){
+    assert.equal(claimReport([],{body}).code,'request',body);
+  }
+  assert.equal(claimReport([comment('visitor','Leave this issue unassigned.')]).code,'request');
+  assert.equal(claimReport([],{body:'Please do not \x60claim\x60 this issue.'}).code,'restricted');
+  assert.equal(claimReport([],{body:'~~~\nLeave this issue unassigned.\n~~~'}).code,'request');
+});
 test('a claim never overrides an assignment, project restriction, missing approval or PR',()=>{
   const events=[comment('dev','/claim')];
   assert.equal(claimReport(events,{assignees:[{login:'owner'}]}).code,'assigned');
