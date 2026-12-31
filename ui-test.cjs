@@ -368,6 +368,47 @@ test('change alerts retire a cached checklist when an assignee appears',async()=
   assert.doesNotMatch(e.plan.text,/Download checklist/);
   assert.doesNotMatch(e.alertItems.text,/Assigned/);
 });
+test('a watch update cannot turn a possible claim into a suggested alternative',async()=>{
+  let version=0,released=false;
+  const claim={event:'commented',body:'Can I request assignment?',user:{login:'dev'}};
+  const e=setup(url=>{
+    if(url.endsWith('/repos/a/b'))return repoReply();
+    if(url.includes('/community'))return reply({files:{contributing:{html_url:'https://github.com/a/b/blob/main/CONTRIBUTING.md'}}});
+    if(url.includes('/timeline'))return reply(url.includes('/1/')?[claim,...(released?[{...claim,body:'/unassign'}]:[])]:[]);
+    const id=Number(url.split('/').pop());
+    return reply(raw(id,{comments:id===1?(released?2:1):0,title:'Revision '+version}));
+  },storedIssues(2));
+  const inspect=n=>e.issues.flat.find(x=>x.dataset.issueKey==='a/b#'+n).click();
+  await e.saved.click();watchOf(e).click();await inspect(1);assert.match(e.plan.text,/Possible claim/);e.close.click();
+  for(version=1;version<=2;version++)await e.checkChanges.click();
+  assert.match(e.issues.text,/Recheck needed/);assert.match(e.issues.text,/Possible claim/);
+  await inspect(2);assert.doesNotMatch(e.plan.text,/Check another/);e.close.click();
+  released=true;await inspect(1);assert.match(e.plan.text,/Download checklist/);
+  assert.doesNotMatch(e.issues.text,/Recheck needed|Possible claim/);e.close.click();
+  await inspect(2);assert.match(e.plan.text,/Check another · #1/);
+});
+test('a failed watch or manual recheck retires a recently positive checklist until the next full check',async()=>{
+  for(const trigger of ['watch','manual']){
+    let fail=false,assigned=false;
+    const e=setup(url=>{
+      if(url.endsWith('/repos/a/b'))return repoReply();
+      if(url.includes('/community'))return reply({files:{contributing:{html_url:'https://github.com/a/b/blob/main/CONTRIBUTING.md'}}});
+      if(url.includes('/timeline'))return reply([]);
+      return fail?reply({},429):reply(raw(1,assigned?{assignees:[{login:'other'}]}:{}));
+    },storedIssues());
+    await e.saved.click();watchOf(e).click();await e.issues.button(/Check issue/).click();
+    assert.match(e.plan.text,/Download checklist/);fail=true;
+    if(trigger==='watch'){
+      e.close.click();await e.checkChanges.click();assert.match(e.alertSummary.text,/Alerts stopped/);
+    }else{
+      await e.plan.button(/Recheck now/).click();assert.match(e.plan.text,/Check incomplete/);e.close.click();
+    }
+    assert.match(e.issues.text,/Recheck needed/,trigger);assert.doesNotMatch(e.issues.text,/Review check|Review rules/);
+    fail=false;assigned=true;await e.issues.button(/Check issue/).click();
+    assert.match(e.plan.text,/Assigned to @other/);assert.doesNotMatch(e.plan.text,/Download checklist/);
+    assert.equal(e.requests.filter(url=>url.endsWith('/repos/a/b')).length,2);
+  }
+});
 test('unsaving, refreshing or leaving Saved cancels a pending alert without reviving an issue',async()=>{
   for(const cancel of [e=>e.issues.flat.find(n=>n.className==='bookmark').click(),e=>e.startOver.click(),e=>e.tools.button(/Refresh/).click()]){
     let finish,calls=0;

@@ -109,7 +109,9 @@ Recipients see the exact repository names and issue numbers before any request. 
 
 Open Saved and choose **Watch** on up to three individual issues. The selection lives in memory for this view. Each automatic check reads one [public issue](https://docs.github.com/en/rest/issues/issues#get-an-issue) per selection. The timer runs every 15 minutes and skips checks while the tab is hidden, a dialog is open or a list is loading. **Check now** lets you request a check immediately.
 
-Changes to issue state, assignment, locking, labels, comment count or issue text appear in the alert panel. Changes invalidate the earlier report. A changed timestamp with no visible difference gets a general update notice. Open an issue in the panel to recheck its discussion and project rules. Only a detailed check can show possible claims or related PRs. Changes between checks may be missed.
+Changes to issue state, assignment, locking, labels, comment count or issue text appear in the alert panel. A changed timestamp with no visible difference gets a general update notice. Changes between checks may be missed.
+
+An update or failed lookup retires the cached checklist. During this visit, the issue stays out of **Check another** suggestions until a fresh check. A visible blocker such as a new assignment takes priority. Otherwise **Recheck needed** reminds you of any previous claim or PR warning. Open the issue to recheck discussion, project rules and repository status.
 
 **Stop watching** removes one selection. **Stop all**, leaving Saved, refreshing the list or an API failure ends the session. No system notifications, background service or messaging permissions are involved.
 

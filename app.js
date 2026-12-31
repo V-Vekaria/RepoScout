@@ -65,7 +65,7 @@ let saved=bookmarks(), profile=core.normalizeProfile(read(PROFILE,{}));
 let mode='home', targets=[], issues=[], pages=[], failures=[], examined=0, exact=false, language='';
 let listNotice='', hiddenCheck=null;
 let epoch=0, busy=false, controller=null, inspection=null, selected=null, dialogMode='', typing, visible=[];
-const decisions=new Map(), repositoryStops=new Map();
+const decisions=new Map(), repositoryStops=new Map(), rechecks=new Map();
 const expandedRepos=new Set();
 const initialStates=new WeakMap();
 let wantExact=false;
@@ -338,7 +338,7 @@ function navigateHome(){
   stopAlerts();
   clearSuggestions(true);
   closeModal();epoch++;controller?.abort();inspection?.abort();busy=false;mode='home';
-  targets=[];issues=[];visible=[];pages=[];decisions.clear();failures=[];resetFilters();
+  targets=[];issues=[];visible=[];pages=[];decisions.clear();rechecks.clear();failures=[];resetFilters();
   $('workspace').hidden=true;$('welcome').hidden=false;$('repo').value='';$('load').disabled=false;
   $('homeNote').hidden=false;message('status','');$('issues').replaceChildren();
   if(location.hash)history.replaceState(null,'',location.pathname+location.search);
@@ -375,7 +375,7 @@ function start(kind,repos=[],lang='',focus=null,refresh=false) {
   stopAlerts();
   clearSuggestions(true);
   const id=++epoch; controller?.abort();controller=new AbortController();inspection?.abort();
-  mode=kind;targets=repos;language=lang;issues=[];pages=[];failures=[];examined=0;decisions.clear();repositoryStops.clear();
+  mode=kind;targets=repos;language=lang;issues=[];pages=[];failures=[];examined=0;decisions.clear();repositoryStops.clear();rechecks.clear();
   if(!refresh){resetFilters();expandedRepos.clear();}
   busy=false;listNotice='';hiddenCheck=null;$('workTitle').textContent={
     demo:'Sample project',replay:'Four-issue replay',saved:'Saved issues',repo:repos[0],compare:'Compare repos',
@@ -548,16 +548,16 @@ async function checkChanges(){
   for(const [i,result] of results.entries()){
     const before=batch[i], index=issues.indexOf(before);
     if(index<0 || !watching.has(before.key))continue;
-    if(!result.ok){failure=result.error.message;continue;}
+    if(!result.ok){retireCheck(before.key);failure=result.error.message;continue;}
     const now=result.value,changes=core.issueChanges(before,now);
     if(!changes.length && now.updated===before.updated)continue;
     // Timeline evidence may have changed even when just the timestamp moved.
     const change=changes.join(' · ')||'Updated on GitHub';
     now.changed='Change at '+time(Date.now())+' · '+change;
     watching.set(before.key,now.changed);
-    decisions.delete(before.key);issues[index]=now;count++;
+    retireCheck(before.key);issues[index]=now;count++;
   }
-  if(count)render();
+  if(count||failure)render();
   const summary='Checked at '+time(Date.now())+' · '+count+(count===1?' issue changed':' issues changed')+'.';
   if(failure){stopAlerts('Alerts stopped. '+failure);return;}
   updateAlerts(summary+' Open an issue for the latest discussion.');
@@ -595,11 +595,22 @@ function explain(item,decision) {
   if(!item.sample) box.append(link('View source issue',rules.issueUrl(item)));
   return box;
 }
+// An issue-only refresh cannot tell us whether a claim or PR was resolved.
+// Invalidate the checklist without promoting the card back into suggestions.
+function retireCheck(key) {
+  const previous=decisions.get(key);
+  decisions.delete(key);
+  if(rechecks.has(key))return;
+  const context=previous?.code==='claim'||previous?.code==='overlap'?
+    'The last check showed “'+previous.label+'”. ':'';
+  rechecks.set(key,{code:'stale',label:'Recheck needed',tone:'warn',stop:true,
+    reason:context+'Check the issue again for the latest discussion and project rules.'});
+}
 function rememberCheck(item,decision) {
   const id=item.repo.toLowerCase(), state=decision.repository?.state;
   // Do not reopen another issue's cached checklist after the project changes.
   for(const [key,prior] of decisions) {
-    if(key.startsWith(id+'#') && prior.repository?.state!==state)decisions.delete(key);
+    if(key.startsWith(id+'#') && prior.repository?.state!==state)retireCheck(key);
   }
   if(state && state!=='open'){
     // Share the repository warning only. Other issues have their own timelines,
@@ -607,14 +618,15 @@ function rememberCheck(item,decision) {
     const {code,label,reason,tone,stop}=decision;
     repositoryStops.set(id,{code,label,reason,tone,stop});
   }else if(state)repositoryStops.delete(id);
-  decisions.set(item.key,decision);
+  rechecks.delete(item.key);decisions.set(item.key,decision);
 }
 function stateFor(item) {
   if(decisions.has(item.key))return decisions.get(item.key);
   const paused=repositoryStops.get(item.repo.toLowerCase());
   if(paused)return paused;
   if(!initialStates.has(item.evidence))initialStates.set(item.evidence,rules.assess(item));
-  return initialStates.get(item.evidence);
+  const initial=initialStates.get(item.evidence);
+  return initial.stop?initial:rechecks.get(item.key)||initial;
 }
 function tagsFor(item,d) {
   const tags=el('div','tags');
@@ -818,7 +830,7 @@ async function inspect(item, force=false) {
   }
   const plan=$('plan');plan.append(el('p','tip','Checking the issue, discussion, pull requests, repository status and project guide…'));
   try{
-    const {item:latest,decision}=await api.check(item.repo,item.number,task.signal,force);
+    const {item:latest,decision}=await api.check(item.repo,item.number,task.signal,force||rechecks.has(item.key));
     if(task.signal.aborted||selected!==item.key||dialogMode!=='issue')return;
     const previous=issues.find(x=>x.key===latest.key);
     if(previous && stateFor(previous).code!==decision.code && decision.stop && decision.code!==decision.repository?.state)
@@ -836,7 +848,7 @@ async function inspect(item, force=false) {
     showPlan(core.profileFit(latest,profile),decision);
   }catch(err){
     if(task.signal.aborted||selected!==item.key||dialogMode!=='issue')return;
-    decisions.delete(item.key);render();
+    retireCheck(item.key);render();
     plan.replaceChildren(el('h3','','Check incomplete'),el('p','warning',err.message),
       el('p','','Open the original issue to verify its current status. No availability decision was made.'));
     const actions=el('div','actions');
