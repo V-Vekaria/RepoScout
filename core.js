@@ -72,8 +72,9 @@ function normalize(raw, now = Date.now(), repo = '', includeClosed = false) {
     const progress = /^\s*\[wip\]/i.test(x.title || '') || label(/\b(in progress|in review|wip|claimed|work in progress|pr pending)\b/);
     const body = String(x.body || ''), title = String(x.title || 'Untitled');
     const dashboard = isTrackingDashboard(title,body);
-    const blocked = !!x.locked || progress || dashboard || names.includes('triage needed') ||
+    const hold = !!x.locked || dashboard || names.includes('triage needed') ||
       label(/\b(blocked|duplicate|wontfix|won.t fix|needs? triage|awaiting triage|pending triage|invalid|on hold|needs? decision|not planned)\b/);
+    const blocked = hold || progress;
     const docs = label(/\bdocs?\b|\bdocumentation\b/);
     const reasons = [], points = [];
     const add = (value, why) => { reasons.push(why); points.push({value, why}); };
@@ -90,7 +91,7 @@ function normalize(raw, now = Date.now(), repo = '', includeClosed = false) {
       blockedBy:Number.isSafeInteger(x.issue_dependencies_summary?.blocked_by) && x.issue_dependencies_summary.blocked_by>0 ? x.issue_dependencies_summary.blocked_by : 0,
       title, labels, assignees, updated,
       hasMilestone:x.milestone===null ? false : Number.isSafeInteger(x.milestone?.number)&&x.milestone.number>0 ? true : null,
-      fetched:now, age, starter, help, progress, blocked, dashboard, docs, score,
+      fetched:now, age, starter, help, progress, hold, blocked, dashboard, docs, score,
       reasons, points, body, comments:Number(x.comments)||0, locked:!!x.locked, author:x.user?.login || '' };
     item.evidence = evidence(item);
     item.level = issueLevel(item);

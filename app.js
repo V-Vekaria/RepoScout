@@ -67,6 +67,7 @@ let listNotice='', hiddenCheck=null;
 let epoch=0, busy=false, controller=null, inspection=null, selected=null, dialogMode='', typing, visible=[];
 const decisions=new Map(), repositoryStops=new Map(), rechecks=new Map();
 let dependencyHints=new Map();
+let pendingPage=null,shownCheck=null;
 const expandedRepos=new Set();
 const initialStates=new WeakMap();
 let wantExact=false;
@@ -165,6 +166,7 @@ function resetFilters() {
   $('starter').checked=false;$('hideBlocked').checked=!specificIssues(); $('unknown').checked=false;exact=false;
 }
 function openModal(kind,title) {
+  shownCheck=null;
   clearSuggestions(true);
   clearTimeout(tourTimer);
   dialogMode=kind;wantExact=false;
@@ -412,8 +414,12 @@ function start(kind,repos=[],lang='',focus=null,refresh=false) {
   }
   return loading;
 }
-async function loadBatch(jobs,id=epoch) {
+function loadBatch(jobs,id=epoch) {
   if(busy || id!==epoch)return;
+  pendingPage=readBatch(jobs,id);
+  return pendingPage;
+}
+async function readBatch(jobs,id){
   busy=true;render();
   const signal=controller.signal;
   const result=await pool(jobs,async job=>{
@@ -772,7 +778,17 @@ function render(){
   dependencyHints=window.ScoutDependencies.scan(issues);
   for(const [key,hints] of dependencyHints){
     const d=decisions.get(key);
-    if(d && (!d.stop||d.owners) && hints.some(h=>!d.examined?.includes(h.number)))retireCheck(key);
+    if(!d || (d.stop&&!d.owners) || !hints.some(h=>!d.examined?.includes(h.number)))continue;
+    retireCheck(key);
+    // New evidence can also arrive from a watch already in flight. Remove
+    // stale copy and download actions along with the cached report.
+    if(shownCheck===d && selected===key && dialogMode==='issue' && modal.open){
+      inspection?.abort();shownCheck=null;
+      const item=issues.find(x=>x.key===key);
+      const retry=button('Recheck now',()=>inspect(item,true),'primary');
+      $('plan').replaceChildren(el('p','warning','Possible dependency found. Recheck before continuing.'),retry);
+      retry.focus();
+    }
   }
   const all=core.filterIssues(issues,options({exact:false}));
   visible=exact?all.filter(i=>i.exactMatch || ($('unknown').checked && i.level==='unknown' && i.categoryMatch)):all;
@@ -883,6 +899,13 @@ async function inspect(item, force=false,loading) {
   }
   const plan=$('plan');
   try{
+    // A later page or retry may reveal a prerequisite even for a cached claim.
+    // The initial deep link already waits for its list inside the live check.
+    if(busy&&!loading){
+      plan.append(el('p','tip','Checking the incoming issues for dependencies…'));
+      await pendingPage;
+      if(task.signal.aborted||selected!==item.key||dialogMode!=='issue')return;
+    }
     const index=pendingAlertIndex(item.key);
     if(index>=0){
       plan.append(el('p','tip','Checking for changes to this saved issue…'));
@@ -911,7 +934,9 @@ async function inspect(item, force=false,loading) {
     const why=latest.state==='closed' && !specificIssues()?'This issue is outside the open issue list.':'This issue is outside your current filters.';
     hiddenCheck={key:latest.key,text:latest.repo+' #'+latest.number+' · '+why};
     render();
-    showPlan(core.profileFit(latest,profile),decision);
+    if(decisions.get(latest.key)===decision)showPlan(core.profileFit(latest,profile),decision);
+    else plan.replaceChildren(el('p','warning','New evidence found. Recheck before continuing.'),
+      button('Recheck now',()=>inspect(latest,true),'primary'));
   }catch(err){
     if(task.signal.aborted||selected!==item.key||dialogMode!=='issue')return;
     retireCheck(item.key);render();
@@ -969,6 +994,7 @@ function sourcePanel(x,addSources,overlap){
 }
 function showPlan(x,d) {
   const plan=$('plan'), demo=x.sample||x.replay;
+  shownCheck=d;
   d=rules.forViewer(d,$('myLogin').value);
   const programme=programmeFor(x);
   if(programme)d={...d,programme,links:[...d.links,{name:'SWoC PR validator',url:'https://www.swoc.in/tools'}]};

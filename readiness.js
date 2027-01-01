@@ -269,7 +269,7 @@ function assess(x, data, hints=[], own=false) {
     'Wait before starting. Check the prerequisite and confirm with the maintainer that the needed change is available.');
   if (x.progress&&!own)
     return report('progress','In progress','This work is marked as underway despite having no listed assignee.',alternative,'bad');
-  if (x.blocked) return report('blocked','On hold','A label indicates triage, duplication or a blocker.','Wait for the maintainer to clear the blocker.','bad');
+  if (x.hold ?? x.blocked) return report('blocked','On hold','A label indicates triage, duplication or a blocker.','Wait for the maintainer to clear the blocker.','bad');
   const changed = rule && data && data.guide?.sha !== rule.sha;
   if (changed) problems.push('Project rules changed or could not be verified.');
   if (rule?.workflow==='milestone' && !changed && x.hasMilestone===false)

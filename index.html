@@ -484,8 +484,9 @@ function normalize(raw, now = Date.now(), repo = '', includeClosed = false) {
     const progress = /^\s*\[wip\]/i.test(x.title || '') || label(/\b(in progress|in review|wip|claimed|work in progress|pr pending)\b/);
     const body = String(x.body || ''), title = String(x.title || 'Untitled');
     const dashboard = isTrackingDashboard(title,body);
-    const blocked = !!x.locked || progress || dashboard || names.includes('triage needed') ||
+    const hold = !!x.locked || dashboard || names.includes('triage needed') ||
       label(/\b(blocked|duplicate|wontfix|won.t fix|needs? triage|awaiting triage|pending triage|invalid|on hold|needs? decision|not planned)\b/);
+    const blocked = hold || progress;
     const docs = label(/\bdocs?\b|\bdocumentation\b/);
     const reasons = [], points = [];
     const add = (value, why) => { reasons.push(why); points.push({value, why}); };
@@ -502,7 +503,7 @@ function normalize(raw, now = Date.now(), repo = '', includeClosed = false) {
       blockedBy:Number.isSafeInteger(x.issue_dependencies_summary?.blocked_by) && x.issue_dependencies_summary.blocked_by>0 ? x.issue_dependencies_summary.blocked_by : 0,
       title, labels, assignees, updated,
       hasMilestone:x.milestone===null ? false : Number.isSafeInteger(x.milestone?.number)&&x.milestone.number>0 ? true : null,
-      fetched:now, age, starter, help, progress, blocked, dashboard, docs, score,
+      fetched:now, age, starter, help, progress, hold, blocked, dashboard, docs, score,
       reasons, points, body, comments:Number(x.comments)||0, locked:!!x.locked, author:x.user?.login || '' };
     item.evidence = evidence(item);
     item.level = issueLevel(item);
@@ -1102,7 +1103,7 @@ function assess(x, data, hints=[], own=false) {
     'Wait before starting. Check the prerequisite and confirm with the maintainer that the needed change is available.');
   if (x.progress&&!own)
     return report('progress','In progress','This work is marked as underway despite having no listed assignee.',alternative,'bad');
-  if (x.blocked) return report('blocked','On hold','A label indicates triage, duplication or a blocker.','Wait for the maintainer to clear the blocker.','bad');
+  if (x.hold ?? x.blocked) return report('blocked','On hold','A label indicates triage, duplication or a blocker.','Wait for the maintainer to clear the blocker.','bad');
   const changed = rule && data && data.guide?.sha !== rule.sha;
   if (changed) problems.push('Project rules changed or could not be verified.');
   if (rule?.workflow==='milestone' && !changed && x.hasMilestone===false)
@@ -1798,6 +1799,7 @@ let listNotice='', hiddenCheck=null;
 let epoch=0, busy=false, controller=null, inspection=null, selected=null, dialogMode='', typing, visible=[];
 const decisions=new Map(), repositoryStops=new Map(), rechecks=new Map();
 let dependencyHints=new Map();
+let pendingPage=null,shownCheck=null;
 const expandedRepos=new Set();
 const initialStates=new WeakMap();
 let wantExact=false;
@@ -1896,6 +1898,7 @@ function resetFilters() {
   $('starter').checked=false;$('hideBlocked').checked=!specificIssues(); $('unknown').checked=false;exact=false;
 }
 function openModal(kind,title) {
+  shownCheck=null;
   clearSuggestions(true);
   clearTimeout(tourTimer);
   dialogMode=kind;wantExact=false;
@@ -2143,8 +2146,12 @@ function start(kind,repos=[],lang='',focus=null,refresh=false) {
   }
   return loading;
 }
-async function loadBatch(jobs,id=epoch) {
+function loadBatch(jobs,id=epoch) {
   if(busy || id!==epoch)return;
+  pendingPage=readBatch(jobs,id);
+  return pendingPage;
+}
+async function readBatch(jobs,id){
   busy=true;render();
   const signal=controller.signal;
   const result=await pool(jobs,async job=>{
@@ -2503,7 +2510,17 @@ function render(){
   dependencyHints=window.ScoutDependencies.scan(issues);
   for(const [key,hints] of dependencyHints){
     const d=decisions.get(key);
-    if(d && (!d.stop||d.owners) && hints.some(h=>!d.examined?.includes(h.number)))retireCheck(key);
+    if(!d || (d.stop&&!d.owners) || !hints.some(h=>!d.examined?.includes(h.number)))continue;
+    retireCheck(key);
+    // New evidence can also arrive from a watch already in flight. Remove
+    // stale copy and download actions along with the cached report.
+    if(shownCheck===d && selected===key && dialogMode==='issue' && modal.open){
+      inspection?.abort();shownCheck=null;
+      const item=issues.find(x=>x.key===key);
+      const retry=button('Recheck now',()=>inspect(item,true),'primary');
+      $('plan').replaceChildren(el('p','warning','Possible dependency found. Recheck before continuing.'),retry);
+      retry.focus();
+    }
   }
   const all=core.filterIssues(issues,options({exact:false}));
   visible=exact?all.filter(i=>i.exactMatch || ($('unknown').checked && i.level==='unknown' && i.categoryMatch)):all;
@@ -2614,6 +2631,13 @@ async function inspect(item, force=false,loading) {
   }
   const plan=$('plan');
   try{
+    // A later page or retry may reveal a prerequisite even for a cached claim.
+    // The initial deep link already waits for its list inside the live check.
+    if(busy&&!loading){
+      plan.append(el('p','tip','Checking the incoming issues for dependencies…'));
+      await pendingPage;
+      if(task.signal.aborted||selected!==item.key||dialogMode!=='issue')return;
+    }
     const index=pendingAlertIndex(item.key);
     if(index>=0){
       plan.append(el('p','tip','Checking for changes to this saved issue…'));
@@ -2642,7 +2666,9 @@ async function inspect(item, force=false,loading) {
     const why=latest.state==='closed' && !specificIssues()?'This issue is outside the open issue list.':'This issue is outside your current filters.';
     hiddenCheck={key:latest.key,text:latest.repo+' #'+latest.number+' · '+why};
     render();
-    showPlan(core.profileFit(latest,profile),decision);
+    if(decisions.get(latest.key)===decision)showPlan(core.profileFit(latest,profile),decision);
+    else plan.replaceChildren(el('p','warning','New evidence found. Recheck before continuing.'),
+      button('Recheck now',()=>inspect(latest,true),'primary'));
   }catch(err){
     if(task.signal.aborted||selected!==item.key||dialogMode!=='issue')return;
     retireCheck(item.key);render();
@@ -2700,6 +2726,7 @@ function sourcePanel(x,addSources,overlap){
 }
 function showPlan(x,d) {
   const plan=$('plan'), demo=x.sample||x.replay;
+  shownCheck=d;
   d=rules.forViewer(d,$('myLogin').value);
   const programme=programmeFor(x);
   if(programme)d={...d,programme,links:[...d.links,{name:'SWoC PR validator',url:'https://www.swoc.in/tools'}]};

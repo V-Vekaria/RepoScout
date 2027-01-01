@@ -734,3 +734,72 @@ test('explain equal fit inside the visible list and flag missing programme label
   e.set('sort','fit');e.starter.checked=true;e.starter.onchange();assert.match(e.issues.text,/Tied with 5/);
   e.resetProfile.click();assert(!e.swoc.checked);
 });
+
+test('a second page can put a new or cached checklist on hold before export',async()=>{
+  for(const cached of [false,true]){
+    let finish;
+    const dependent=raw(12,{body:'Check job.pageCount before running.'});
+    const source=raw(11,{body:'Add job.pageCount for documents.',assignees:[{login:'other'}]});
+    const e=setup(url=>{
+      if(url.endsWith('/repos/a/b'))return repoReply();
+      if(url.includes('/community'))return reply({files:{contributing:{html_url:'https://github.com/a/b/blob/main/CONTRIBUTING.md'}}});
+      if(url.includes('/contents/'))return reply({},404);
+      if(url.includes('/timeline'))return reply([]);
+      if(url.includes('&page=2'))return new Promise(resolve=>{finish=resolve;});
+      if(url.includes('&page=1'))return reply([dependent],200,'<more>; rel="next"');
+      return reply(url.endsWith('/11')?source:dependent);
+    });
+    await e.submit('a/b');
+    if(cached){
+      await e.issues.button(/Check issue/).click();
+      assert.match(e.plan.text,/Download checklist/);e.close.click();
+    }
+    const next=e.more.button(/Load more/).click();
+    const checking=e.issues.button(/Check issue|Review check/).click();
+    await tick();assert.doesNotMatch(e.plan.text,/Download checklist|Copy Markdown/);
+    finish(reply([source]));await Promise.all([next,checking]);
+    assert.match(e.plan.text,/Possible dependency/);
+    assert.doesNotMatch(e.plan.text,/Download checklist|Suggested comment/);
+    await e.plan.button(/Copy Markdown/).click();
+    assert.match(e.copied,/issues\/11/);
+    assert.doesNotMatch(e.copied,/After approval|Suggested comment/);
+  }
+});
+test('progress alone allows an assignee to continue, while combined holds still win',async()=>{
+  for(const label of ['in progress','claimed','WIP']){
+    for(const hold of [null,'needs triage','blocked','duplicate']){
+      const e=assignmentView({labels:[label,hold].filter(Boolean)});
+      e.set('myLogin','octo');await e.submit('a/b#5');await tick();
+      assert.match(e.plan.text,/Assigned to you/);
+      if(hold){
+        assert.match(e.plan.text,/On hold/);assert.doesNotMatch(e.plan.text,/Continue your|Download checklist/);
+      }else{
+        assert.match(e.plan.text,/Continue your/);assert.doesNotMatch(e.plan.text,/On hold|Suggested comment/);
+      }
+    }
+  }
+});
+test('a pending watch on another issue retires the open plan if it reveals a new dependency',async()=>{
+  const consumer=raw(1,{body:'Read job.pageCount from the request.'});
+  const provider=raw(2,{body:'Add job.pageCount to the request.'});
+  let requests=0,respond;
+  const e=setup(url=>{
+    if(url.endsWith('/repos/a/b'))return repoReply();
+    if(url.includes('/community'))return reply({files:{contributing:{html_url:'https://github.com/a/b/blob/main/CONTRIBUTING.md'}}});
+    if(url.includes('/contents/'))return reply({},404);
+    if(url.includes('/timeline'))return reply([]);
+    if(url.endsWith('/1'))return reply(consumer);
+    if(++requests===2)return new Promise(resolve=>{respond=resolve;});
+    return reply(requests===1?raw(2):provider);
+  },storedIssues(2));
+  await e.saved.click();watchOf(e,2).click();
+  const polling=e.checkChanges.click();
+  await e.issues.flat.find(n=>n.dataset.issueKey==='a/b#1').click();
+  assert.match(e.plan.text,/Download checklist/);
+  respond(reply(provider));await polling;
+  assert.match(e.plan.text,/Possible dependency/);
+  assert.doesNotMatch(e.plan.text,/Copy Markdown|Download checklist|Suggested comment/);
+  await e.plan.button(/Recheck now/).click();
+  assert.match(e.plan.text,/job\.pageCount/);assert.match(e.plan.text,/Download report/);
+  assert.doesNotMatch(e.plan.text,/Download checklist/);
+});
