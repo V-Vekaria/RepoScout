@@ -57,6 +57,10 @@ The last command checks that the generated file matches the version staged in Gi
 
 [Report a wrong recommendation](https://github.com/V-Vekaria/RepoScout/issues/new/choose) with a public issue link, expected action and evidence. You can also [browse first contributions](https://github.com/V-Vekaria/RepoScout/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22).
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md) and the [code of conduct](CODE_OF_CONDUCT.md). No open-source licence has been selected for this repository.
+Read [CONTRIBUTING.md](CONTRIBUTING.md) and the [code of conduct](CODE_OF_CONDUCT.md).
+
+## Licence
+
+RepoScout's original software and documentation are available under the [MIT License](LICENSE). Public issue references, repository names, linked content and data retrieved from GitHub remain subject to their respective rights and terms. The licence does not grant rights to third-party material.
 
 RepoScout started as a SWoC onboarding project built with Codex. The [original prototype](https://github.com/V-Vekaria/RepoScout/tree/2c1240c45c57c6182128e845f51a2c85a9087d99) is preserved in Git history.

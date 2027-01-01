@@ -15,7 +15,7 @@ const RULES = {
     instruction:'For a human contribution, verify the milestone, check existing PRs and link the issue in your PR. Do not request assignment or permission. Read the separate rules for coding agents.'
   },
   'v-vekaria/reposcout': {
-    sha:'00fb380b9499118a8830dce4f2d88af491feb84c', workflow:'proposal',
+    sha:'126af4799b57a4e05e7e043609a71cc77d6e5460', workflow:'proposal',
     instruction:'Check for existing work, outline your change and wait for maintainer confirmation before starting.'
   },
   'vib3withsimran/ai-context-companion': {
