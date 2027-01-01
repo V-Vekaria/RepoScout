@@ -786,3 +786,35 @@ test('recognising your assignment requires an exact valid login and keeps shared
   const changed=rules.forViewer(rules.assess(x,{...full,guide:{sha:'changed'}}),'my-handle');
   assert(changed.stop&&!changed.draft);assert.match(changed.label,/Verify/);
 });
+
+test('an open submission belongs to the matching assignee only, even after changing the viewer',()=>{
+  const item=issue({assignees:[{login:'teammate'},{login:'Dev'}]});
+  const linked=(patch={})=>{
+    const event=pr();
+    Object.assign(event.source.issue,{user:{login:'DEV'},body:'## Summary\n\nCloses #25',...patch});
+    return event;
+  };
+  const report=(events,extra={})=>rules.assess(item,{...full,events,...extra});
+  const original=report([linked()]);
+  const view=d=>rules.forViewer(d,'@dev');
+  assert.match(view(original).label,/Follow your PR/);
+  assert.match(view(original).reason,/#30/);
+  assert.equal(rules.forViewer(original,'teammate').label,'Assigned to you · Check for overlap');
+  assert.equal(rules.forViewer(original,'guest').code,'assigned');
+  assert.equal(view(original).stop,true);
+  for(const body of [null,'Closes #250','Does not fix #25','Closes other/repo#25','> Closes #25','Related to #25']){
+    const d=view(report([linked({body})]));
+    assert.match(d.label,/scope/);assert.doesNotMatch(d.next,/Update the existing branch/);
+  }
+  for(const d of [report([linked({user:null})]),report([linked({user:{login:'someone'}})]),
+    report([linked({html_url:'https://github.com/other/lib/pull/30'})]),
+    report([linked({state:'closed',pull_request:{merged_at:'2026-11-02'}})]),
+    report([linked(),linked({html_url:'https://github.com/'+known+'/pull/31'})]),
+    report([linked(),comment('visitor','/claim')]),
+    report([linked()],{problems:['Incomplete discussion.']}),
+    report([linked()],{dependencies:[{number:24}]})]){
+    const mine=view(d);
+    assert(mine.stop&&!mine.draft);
+    assert.doesNotMatch(mine.label,/Follow your|your PR’s scope/);
+  }
+});

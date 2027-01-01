@@ -803,3 +803,24 @@ test('a pending watch on another issue retires the open plan if it reveals a new
   assert.match(e.plan.text,/job\.pageCount/);assert.match(e.plan.text,/Download report/);
   assert.doesNotMatch(e.plan.text,/Download checklist/);
 });
+
+test('the assigned author sees the existing submission, never a duplicate checklist or claim',async()=>{
+  const pr={state:'open',user:{login:'Octo'},body:'Fixes #5',html_url:'https://github.com/a/b/pull/9',pull_request:{}};
+  const e=assignmentView({},[{event:'commented',user:{login:'octo'},body:'/claim'},
+    {event:'cross-referenced',source:{issue:pr}}]);
+  e.set('myLogin','@octo');
+  await e.submit('a/b#5');await tick();
+  assert.match(e.plan.text,/Assigned to you · Follow your PR/);
+  assert.match(e.plan.text,/Check CI and the review discussion/);
+  assert(e.plan.flat.some(node=>node.href===pr.html_url));
+  await e.plan.button(/Copy Markdown/).click();
+  assert.match(e.copied,/Your open PR #9/);
+  assert.doesNotMatch(e.copied,/Check for overlap|Suggested comment|After approval|Choose another/);
+  assert.doesNotMatch(e.plan.text,/Download checklist|Check another/);
+  e.close.click();e.unassigned.checked=false;e.unassigned.onchange();
+  const requests=e.requests.length;
+  e.set('myLogin','guest');await e.issues.button(/Review check/).click();
+  assert.match(e.plan.text,/Assigned to @octo/);
+  assert.doesNotMatch(e.plan.text,/Follow your PR/);
+  assert.equal(e.requests.length,requests);
+});
