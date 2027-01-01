@@ -635,3 +635,89 @@ test('RepoScout policy hash matches the checked-in contribution guide',()=>{
   assert.equal(rules.RULES['v-vekaria/reposcout'].sha,digest,
     'Review the changed contribution guide and update the pinned policy hash');
 });
+
+// Public issue shapes only. The supplying issue is hidden by Unassigned only.
+const peer=(number,body,patch={})=>issue({number,body,title:'Change reader',...patch},'sample/lib');
+const consumer=peer(12,'- Validate `context.entries` on each pass.\n- `tests/test_reader.py`');
+const provider=peer(11,'- Add `entries: list | None = None` to `ReadContext`.\n- `tests/test_reader.py`',{assignees:[{login:'someone'}]});
+function dependencyFixture(item,other,options={}){
+  const calls=[];
+  const api=client(async url=>{
+    calls.push(url);
+    if(url.endsWith('/repos/sample/lib'))return reply({...metadata,full_name:'sample/lib'});
+    if(url.includes('/community'))return reply({files:{contributing:{html_url:'https://github.com/sample/lib/blob/main/CONTRIBUTING.md'}}});
+    if(url.includes('/contents/'))return guideReply(options.guide||'## How to help');
+    if(url.includes('/timeline'))return reply(options.events||[]);
+    if(url.includes('/dependencies/blocked_by'))return options.native||reply([]);
+    if(url.endsWith('/12'))return reply({...raw,...item,assignees:[],...options.patch});
+    if(url.endsWith('/11'))return other;
+    return reply({},404);
+  });
+  return {calls,check:(peers=[])=>api.check('sample/lib',12,undefined,true,peers)};
+}
+function guideReply(text,path='CONTRIBUTING.md'){
+  return reply({type:'file',path,html_url:'https://github.com/sample/lib/blob/main/'+path,sha:docId,
+    encoding:'base64',content:Buffer.from(text).toString('base64')});
+}
+test('a high fit cannot clear a probable field dependency on a hidden assigned issue',async()=>{
+  const other=reply({...provider,assignees:[{login:'dev'}]});
+  const {item,decision:d}=await dependencyFixture(consumer,other).check([consumer,provider]);
+  assert.equal(d.code,'dependency');assert(d.stop&&!d.draft);
+  assert.match(d.reason,/context\.entries/);assert.match(d.reason,/#11/);assert.match(d.next,/Wait/);
+  assert(d.links.some(l=>l.url==='https://github.com/sample/lib/issues/11'));
+  assert.doesNotMatch(core.checklist(item,item.repo,d),/Suggested comment|After approval/);
+});
+test('a live dependency recheck handles closed, edited and unavailable evidence conservatively',async()=>{
+  for(const other of [reply({...provider,state:'closed'}),reply({...provider,body:'Reformat the file.'})]){
+    const {decision:d}=await dependencyFixture(consumer,other).check([provider]);
+    assert.equal(d.code,'review');
+  }
+  const {decision:d}=await dependencyFixture(consumer,reply({},429)).check([provider]);
+  assert(d.stop&&!d.draft);assert.match(d.problems.join(' '),/rate-limited/);
+});
+test('explicit dependencies are checked even off-page and unrelated numbers are ignored',async()=>{
+  for(const text of ['Depends on #11.','Blocked by #11','Needs records, which #11 adds.','Requires [#11](https://github.com/sample/lib/issues/11).']){
+    const {decision:d}=await dependencyFixture(peer(12,text),reply(provider)).check();
+    assert.equal(d.code,'dependency',text);
+  }
+  for(const text of ['See also #11','Not blocked by #11','Blocks #11','> Depends on #11','~~~\nDepends on #11\n~~~','Depends on team/other#11','Requires #12','Example: depends on #11']){
+    const {calls,check}=dependencyFixture(peer(12,text),reply(provider));
+    assert.equal((await check()).decision.code,'review',text);
+    assert(!calls.some(s=>s.endsWith('/11')),text);
+  }
+});
+test('GitHub dependency summaries trigger a bounded public check and fail closed on missing data',async()=>{
+  const patch={issue_dependencies_summary:{blocked_by:1}};
+  for(const native of [reply([{number:7,state:'open',html_url:'https://github.com/sample/lib/issues/7'}]),reply([]),reply({},403)]){
+    const {decision:d}=await dependencyFixture(consumer,null,{patch,native}).check();
+    assert(d.stop&&!d.draft);assert.match(d.label+' '+d.problems.join(' '),/dependenc|blocked/i);
+  }
+});
+test('a discussion request leads when a linked PR closes a different issue',()=>{
+  const mention=pr();mention.source.issue.body='Closes #321';mention.source.issue.title='Add a command line flag';
+  const person=comment('person',"I'd like to work on this issue.");
+  const response=comment('maintainer','Before I assign it, can you explain the plan?',{author_association:'OWNER',html_url:person.html_url+'2'});
+  const d=claimReport([person,response,mention]);
+  assert.match(d.label,/Possible claim/);assert.match(d.reason,/discussion|assignment/);
+  assert(d.stop&&!d.draft);
+  const names=d.links.map(l=>l.name);
+  assert(names.indexOf('Possible claim')<names.findIndex(n=>n.startsWith('Related PR')));
+  assert(names.includes('Maintainer reply'));
+  mention.source.issue.body='Fixes #25';
+  assert.equal(claimReport([person,response,mention]).label,'Check for overlap');
+});
+
+test('field hints require an open provider, same repository and evidence for shortened names',()=>{
+  const deps=require('./dependencies.js');
+  assert.equal(deps.scan([consumer,provider]).get(consumer.key)[0].number,11);
+  for(const row of [peer(11,'Add entries to ReadContext.'),peer(11,'Add entries to Other.\n- tests/test_reader.py'),
+    {...provider,state:'closed'},{...provider,repo:'another/lib'},peer(11,'> Add context.entries')]){
+    assert(!deps.scan([consumer,row]).has(consumer.key));
+  }
+});
+test('multiple text dependencies are bounded and excess references require manual checking',async()=>{
+  const {calls,check}=dependencyFixture(peer(12,'Depends on #11, #20, #30 and #40'),reply(provider));
+  const {decision:d}=await check();
+  assert.match(d.problems.join(' '),/three/);assert(d.stop);
+  assert(!calls.some(url=>url.endsWith('/40')));
+});

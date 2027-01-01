@@ -650,3 +650,28 @@ test('rate-limited status checks keep reports usable and recover after retry',as
   limited=false;await e.plan.button(/Recheck now/).click();
   assert.match(e.plan.text,/Download checklist/);
 });
+
+test('a delayed list exposes hidden prerequisites before offering a plan or alternative',async()=>{
+  const dependent=raw(22,{body:'Use job.configPath to read settings.',labels:['good first issue']});
+  const other=raw(19,{body:'Add job.configPath for new clients.',assignees:[{login:'helper'}]});
+  let finish;
+  const e=setup(url=>{
+    if(url.endsWith('/repos/a/b'))return repoReply();
+    if(url.includes('/community'))return reply({files:{contributing:{html_url:'https://github.com/a/b/blob/main/CONTRIBUTING.md'}}});
+    if(url.includes('/timeline'))return reply([]);
+    if(url.includes('/contents/'))return reply({},404);
+    if(url.endsWith('/22'))return reply(dependent);
+    if(url.endsWith('/19'))return reply(other);
+    if(url.endsWith('/2'))return reply(raw(2));
+    return new Promise(resolve=>{finish=resolve;});
+  });
+  const loading=e.submit('a/b#22');await tick();
+  assert.doesNotMatch(e.plan.text,/Download checklist/);
+  finish(reply([dependent,other,raw(2)]));await loading;await tick();
+  assert.match(e.plan.text,/Possible dependency/);assert.match(e.plan.text,/job\.configPath/);
+  assert.match(e.plan.text,/Check another · #2/);assert.doesNotMatch(e.plan.text,/Download checklist/);
+  await e.plan.button(/Copy Markdown/).click();assert.match(e.copied,/issues\/19/);
+  e.close.click();
+  assert.equal(e.issues.children[0].flat.find(n=>n.dataset.issueKey).dataset.issueKey,'a/b#2');
+  await e.issues.button(/Check issue/).click();assert.doesNotMatch(e.plan.text,/Check another/);
+});

@@ -66,6 +66,7 @@ let mode='home', targets=[], issues=[], pages=[], failures=[], examined=0, exact
 let listNotice='', hiddenCheck=null;
 let epoch=0, busy=false, controller=null, inspection=null, selected=null, dialogMode='', typing, visible=[];
 const decisions=new Map(), repositoryStops=new Map(), rechecks=new Map();
+let dependencyHints=new Map();
 const expandedRepos=new Set();
 const initialStates=new WeakMap();
 let wantExact=false;
@@ -394,12 +395,13 @@ function start(kind,repos=[],lang='',focus=null,refresh=false) {
     kind==='shared'?repos.map(key=>({...core.parseTarget(key),shared:key})):
     kind==='discover'?[{discover:true,page:1}]:repos.map(repo=>({repo,page:1}));
   if(kind==='saved')pages=jobs.splice(savedPageSize);
+  const loading=loadBatch(jobs,id);
   if(focus) {
-    // Start the specific issue check even if the list is incomplete or the issue is closed.
+    // Fetch concurrently, then include hidden peers even when the list finishes last.
     const ref={repo:repos[0],number:focus,key:repos[0].toLowerCase()+'#'+focus};
-    inspect(ref);
+    inspect(ref,false,loading);
   }
-  return loadBatch(jobs,id);
+  return loading;
 }
 async function loadBatch(jobs,id=epoch) {
   if(busy || id!==epoch)return;
@@ -613,7 +615,7 @@ function retireCheck(key) {
   const previous=decisions.get(key);
   decisions.delete(key);
   if(rechecks.has(key))return;
-  const context=previous?.code==='claim'||previous?.code==='overlap'?
+  const context=['claim','overlap','dependency'].includes(previous?.code)?
     'The last check showed “'+previous.label+'”. ':'';
   rechecks.set(key,{code:'stale',label:'Recheck needed',tone:'warn',stop:true,
     reason:context+'Check the issue again for the latest discussion and project rules.'});
@@ -636,6 +638,8 @@ function stateFor(item) {
   if(decisions.has(item.key))return decisions.get(item.key);
   const paused=repositoryStops.get(item.repo.toLowerCase());
   if(paused)return paused;
+  const hints=dependencyHints.get(item.key);
+  if(hints)return rules.assess(item,undefined,hints);
   if(!initialStates.has(item.evidence))initialStates.set(item.evidence,rules.assess(item));
   const initial=initialStates.get(item.evidence);
   return initial.stop?initial:rechecks.get(item.key)||initial;
@@ -744,6 +748,11 @@ function render(){
   if(mode==='home')return;
   const demo=mode==='demo'||mode==='replay';
   const active=core.hasProfile(profile);
+  dependencyHints=window.ScoutDependencies.scan(issues);
+  for(const [key,hints] of dependencyHints){
+    const d=decisions.get(key);
+    if(d && !d.stop && hints.some(h=>!d.examined?.includes(h.number)))retireCheck(key);
+  }
   const all=core.filterIssues(issues,options({exact:false}));
   visible=exact?all.filter(i=>i.exactMatch || ($('unknown').checked && i.level==='unknown' && i.categoryMatch)):all;
   if(hiddenCheck && (!decisions.has(hiddenCheck.key) || visible.some(i=>i.key===hiddenCheck.key) ||
@@ -828,7 +837,7 @@ function alternative(item) {
   return next ? button('Check another · '+(next.repo===item.repo?'':next.repo+' ')+'#'+next.number,()=>inspect(next)) :
     button('Find another project',()=>openModal('discover','Find a project'));
 }
-async function inspect(item, force=false) {
+async function inspect(item, force=false,loading) {
   inspection?.abort();
   const task=inspection=new AbortController();
   selected=item.key;
@@ -853,7 +862,8 @@ async function inspect(item, force=false) {
       if(current){showPlan(core.profileFit(current,profile),decisions.get(item.key));return;}
     }
     plan.replaceChildren(el('p','tip','Checking the issue, discussion, pull requests, repository status and project guide…'));
-    const {item:latest,decision}=await api.check(item.repo,item.number,task.signal,force||rechecks.has(item.key));
+    const {item:latest,decision}=await api.check(item.repo,item.number,task.signal,force||rechecks.has(item.key),
+      async()=>{await loading;return issues;});
     if(task.signal.aborted||selected!==item.key||dialogMode!=='issue')return;
     const previous=issues.find(x=>x.key===latest.key);
     if(previous && stateFor(previous).code!==decision.code && decision.stop && decision.code!==decision.repository?.state)

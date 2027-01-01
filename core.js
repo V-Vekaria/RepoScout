@@ -87,6 +87,7 @@ function normalize(raw, now = Date.now(), repo = '', includeClosed = false) {
     if (blocked) add(-6, dashboard?'Tracking dashboard':'Blocked, in progress or awaiting triage');
     const score = points.reduce((s,p) => s+p.value,0);
     const item = { repo, number:x.number, key:repo.toLowerCase() + '#' + x.number, state:x.state,
+      blockedBy:Number.isSafeInteger(x.issue_dependencies_summary?.blocked_by) && x.issue_dependencies_summary.blocked_by>0 ? x.issue_dependencies_summary.blocked_by : 0,
       title, labels, assignees, updated,
       hasMilestone:x.milestone===null ? false : Number.isSafeInteger(x.milestone?.number)&&x.milestone.number>0 ? true : null,
       fetched:now, age, starter, help, progress, blocked, dashboard, docs, score,
@@ -251,6 +252,7 @@ function issueChanges(before,after) {
     changes.push(!after.assignees.length?'Assignment removed':before.assignees.length?'Assignee changed':'Assigned');
   }
   if(before.locked!==after.locked)changes.push(after.locked?'Locked':'Unlocked');
+  if(before.blockedBy!==after.blockedBy)changes.push('Dependencies changed');
   if(key(before.labels)!==key(after.labels))changes.push('Labels changed');
   if(before.comments!==after.comments)changes.push('Comments '+before.comments+' → '+after.comments);
   if(before.title!==after.title || before.body!==after.body)changes.push('Issue text changed');

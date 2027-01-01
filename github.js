@@ -3,6 +3,7 @@
 'use strict';
 const core = typeof module==='undefined' ? root.RepoScout : require('./core.js');
 const rules = typeof module==='undefined' ? root.ScoutRules : require('./readiness.js');
+const deps = typeof module==='undefined' ? root.ScoutDependencies : require('./dependencies.js');
 const sources = typeof module==='undefined' ? root.ScoutSources : require('./sources.js');
 const host = 'https://api.github.com';
 const pageSize = 100;
@@ -125,7 +126,7 @@ function client(request = root.fetch.bind(root)) {
     repositories.set(id,status);
     return status;
   }
-  async function check(repo,n,signal,force=false) {
+  async function check(repo,n,signal,force=false,peers=[]) {
     const item = await one(repo,n,signal);
     const info={events:[],guide:null,repository:null,problems:[]};
     const [thread,policy,status]=await Promise.allSettled([
@@ -148,6 +149,15 @@ function client(request = root.fetch.bind(root)) {
     else info.problems.push(policy.reason.message);
     if (status.status==='fulfilled') info.repository=status.value;
     else info.problems.push('Repository status unavailable. '+status.reason.message);
+    if(item.state==='open'&&(!info.repository||info.repository.state==='open')){
+      const others=typeof peers==='function'?await peers():peers;
+      if(signal?.aborted)throw signal.reason;
+      const result=await deps.verify(item,others,get,one,signal);
+      if(signal?.aborted)throw signal.reason;
+      info.dependencies=result.dependencies;
+      info.problems.push(...result.problems);
+      info.examined=result.examined;
+    }
     info.checked=Date.now();
     return {item,decision:rules.assess(item,info)};
   }
