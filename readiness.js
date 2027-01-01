@@ -33,6 +33,29 @@ const RULES = {
 };
 const issueUrl = x => 'https://github.com/'+x.repo+'/issues/'+x.number;
 const guideUrl = repo => 'https://github.com/'+repo+'/contribute';
+// A literal, positive instruction is a hint to read in context. Never execute
+// guide text, infer eligibility, or replace a reviewed rule with this fallback.
+function guideCommand(markdown){
+  const lines=markdown.replace(/<!--[\s\S]*?(?:-->|$)/g,s=>s.replace(/[^\n]/g,'')).split(/\r?\n/);
+  let fence='',example=false,hint;
+  for(const [i,raw] of lines.entries()){
+    if(/^(?: {4}|\t)/.test(raw))continue;
+    const text=raw.trim().replace(/^>\s*/,'');
+    if(fence){if(text.startsWith(fence))fence='';continue;}
+    const marker=text.match(/^(\x60{3,}|~{3,})/);
+    if(marker){fence=marker[1];continue;}
+    if(/^#{1,6} /.test(text))example=/\b(?:examples?|samples?|deprecated|legacy)\b/i.test(text);
+    if(example||!/(?:^|\s|[\x60*])\/(?:assign|claim)\b/i.test(text))continue;
+    const line=text.replace(/[*\x60]/g,'').replace(/^(?:[-+]|\d+[.)])\s+/,'');
+    if(/\b(?:not|never|avoid|don't|don’t|only|instead|unless|if|examples?|deprecated|formerly|cannot|disabled|no longer)\b|[;<>@]/i.test(line))return;
+    const instruction=line.match(/^(?:(?:rule\b[^:]{0,65}|(?:to |how to )?(?:claim|assign)[^,:]{0,60})[:,]\s*)?(?:please\s+)?(?:comment(?: with)?|type|post|use|write)\s+(\/claim|\/assign)(?:\s+\(or\s+\/(?:claim|assign)\))?(?:[.!]?$|\s+(?:on|to|in|as|before|and)\b)/i);
+    if(!instruction||hint)return;
+    const context=lines.slice(i,i+5).join(' ').replace(/[>*\x60]/g,'').replace(/\s+/g,' ');
+    const limit=context.match(/\blimit\s*[:=]?\s*(\d{1,3}) open (?:assigned )?issues\b/i);
+    hint={command:instruction[1].toLowerCase(),line:i+1,limit:limit?.[1]};
+  }
+  return hint;
+}
 const explicitStop = /\b(?:do not|don['’]t|please avoid|never)\s+(?:ask (?:for (?:an? )?(?:assignment|assign)|to be assigned)|claim|request (?:an? )?assignment|assign yourself|work on (?:this|the issue)|submit (?:a )?(?:pr|pull request)|start work)|\b(?:discussion only|not (?:open|available) for (?:assignment|contribution)|tracking issue only|no (?:pr|prs|pull requests) (?:please|wanted|accepted))\b/i;
 const keepUnassigned=/(?:^|[.!?:;,]\s+)(?:please\s+)?(?:leave|keep) (?:this(?: issue| task)?|it|the issue) unassigned\b/i;
 function restrictsWork(lines){
@@ -149,7 +172,30 @@ function history(events) {
   return {claims:[...claims.values()],prs:[...prs.values()],restriction};
 }
 
-function assess(x, data) {
+// A timeline cross-reference is weaker evidence than a request in this discussion.
+function closesIssue(pr,x){
+  const sameRepo=pr.html_url.toLowerCase().startsWith('https://github.com/'+x.repo.toLowerCase()+'/pull/');
+  return commentLines(pr.body).some(line=>{
+    for(const m of line.matchAll(/\b(?:fix(?:es|ed)?|clos(?:e|es|ed)|resolv(?:e|es|ed))\s*:?\s+(?:([\w.-]+\/[\w.-]+))?#(\d+)\b/gi)){
+      if(Number(m[2])===x.number && (m[1]?m[1].toLowerCase()===x.repo.toLowerCase():sameRepo))return true;
+    }
+    return false;
+  });
+}
+function viewerLogin(input){
+  const name=String(input||'').trim().replace(/^@/,'').toLowerCase();
+  return name.length<=39 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name)?name:'';
+}
+// Interpret the same cached public evidence for a different viewer without
+// ever adding the self-reported handle to requests, bookmarks or shared links.
+function forViewer(decision,input){
+  const name=viewerLogin(input);
+  if(!name||!decision.owners?.includes(name))return decision;
+  const own=decision.ownerCheck;
+  if(own.code==='mine')return own;
+  return {...own,label:'Assigned to you · '+own.label,stop:true,draft:'',own:true};
+}
+function assess(x, data, hints=[], own=false) {
   const rule = RULES[x.repo.toLowerCase()];
   const demo = !!x.sample;
   const links = [];
@@ -164,17 +210,37 @@ function assess(x, data) {
   if (!demo && cleanGuide) links.push({name:'Contribution guide',url:cleanGuide});
   else if (!demo && rule) links.push({name:'Project rules',url:'https://github.com/'+x.repo+'/blob/'+(rule.branch||'main')+'/CONTRIBUTING.md'});
   const related = history(data?.events);
+  const owners=x.assignees.map(a=>a.toLowerCase());
+  if(own)related.claims=related.claims.filter(e=>!owners.includes(e.user.login.toLowerCase()));
+  const dependencies=data?.dependencies||hints;
+  const first=dependencies[0];
+  for(const dep of dependencies.slice(0,5)){
+    const repo=dep.repo||x.repo;
+    links.push({name:'Prerequisite to check · '+(repo===x.repo?'':repo)+'#'+dep.number,url:issueUrl({repo,number:dep.number})});
+  }
+  const claimFirst=related.claims.length && !related.prs.some(pr=>closesIssue(pr,x));
+  const comments=[];
+  for(const e of [related.restriction,...related.claims.slice(0,2)]){
+    if(e?.html_url?.toLowerCase().startsWith(issueUrl(x).toLowerCase()+'#issuecomment-'))
+      comments.push({name:e===related.restriction?'Maintainer comment':'Possible claim',url:e.html_url});
+  }
+  if(related.claims.length){
+    const events=data.events;
+    const reply=events.slice(events.indexOf(related.claims[0])+1).find(e=>e.event==='commented' &&
+      ['OWNER','MEMBER','COLLABORATOR'].includes(e.author_association) &&
+      /\b(?:before (?:i|we) assign|before assignment)\b/i.test(commentLines(e.body).join(' ')));
+    if(reply?.html_url?.toLowerCase().startsWith(issueUrl(x).toLowerCase()+'#issuecomment-'))
+      comments.push({name:'Maintainer reply',url:reply.html_url});
+  }
+  if(claimFirst)links.push(...comments);
   for (const pr of related.prs.slice(0,4)) {
     const title=String(pr.title||'').replace(/\s+/g,' ').trim().slice(0,120);
     links.push({name:'Related PR #'+pr.html_url.split('/').pop()+(title?' · '+title:''),url:pr.html_url});
   }
-  for (const e of [related.restriction,...related.claims.slice(0,2)]) {
-    if (e?.html_url?.toLowerCase().startsWith(issueUrl(x).toLowerCase()+'#issuecomment-'))
-      links.push({name:e===related.restriction?'Maintainer comment':'Possible claim',url:e.html_url});
-  }
+  if(!claimFirst)links.push(...comments);
   const problems = [...new Set(data?.problems || [])];
   const report = (code,label,reason,next,tone='warn',stop=true,draft='') =>
-    ({code,label,reason,next,tone,stop,draft,links,checked,problems,rule,guide:cleanGuide,repository});
+    ({code,label,reason,next,tone,stop,draft,links,checked,problems,rule,guide:cleanGuide,repository,examined:data?.examined});
   const elsewhere='Look for a successor project in the README or choose a different repository.';
   if (repository?.state==='archived')
     return report('archived','Repository archived','This repository is read-only. Open issues cannot receive new comments or assignments.',elsewhere,'bad');
@@ -184,15 +250,26 @@ function assess(x, data) {
     return report('issues-off','Issues disabled','This repository has GitHub Issues turned off.','Check the project guide for the current issue tracker.','bad');
   const alternative = 'Choose another issue or check the latest discussion for a change.';
   if (x.state!=='open') return report('closed','Closed','GitHub lists this issue as closed.',alternative,'bad');
-  if (x.assignees.length) return report('assigned','Assigned','Assigned to '+x.assignees.map(a=>'@'+a).join(', ')+'.',alternative,'bad');
-  if (x.locked) return report('locked','Locked','The conversation is locked.',alternative,'bad');
+  const ref=first && (first.repo&&first.repo!==x.repo?first.repo:'')+'#'+first.number;
+  const dependency=first?.symbol ? 'This issue uses '+first.symbol+'. '+ref+' proposes adding that field.' :
+    first?.native ? 'GitHub lists '+ref+' as an open blocker.' :
+    first ? 'The issue names '+ref+' as a prerequisite.' :
+    x.blockedBy ? 'GitHub reports an open dependency.' : '';
+  if (owners.length&&!own) {
+    const normal=report('assigned','Assigned','Assigned to '+x.assignees.map(a=>'@'+a).join(', ')+'.'+(dependency?' '+dependency:''),
+      'If this is you, enter your username in My profile and recheck. Otherwise review the discussion or choose another issue.','bad');
+    return {...normal,owners,ownerCheck:assess(x,data,hints,true)};
+  }
+  if (x.locked) return report('locked','Locked','The conversation is locked.',own?'Check the maintainer’s latest instructions.':alternative,'bad');
   if (x.dashboard)
     return report('dashboard','Tracking dashboard','This issue collects updates across multiple items.','Choose an individual issue and check its current status before requesting work.');
   if (restrictsWork(commentLines(x.title+'\n'+x.body,true)) || related.restriction)
     return report('restricted','Do not claim','The issue or a maintainer explicitly restricts assignment or work.','Read the instruction in context and look for a separate task.','bad');
-  if (x.progress)
+  if(dependency)return report('dependency',first?.native?'Blocked by dependency':'Possible dependency',dependency,
+    'Wait before starting. Check the prerequisite and confirm with the maintainer that the needed change is available.');
+  if (x.progress&&!own)
     return report('progress','In progress','This work is marked as underway despite having no listed assignee.',alternative,'bad');
-  if (x.blocked) return report('blocked','On hold','A label indicates triage, duplication or a blocker.','Wait for the maintainer to clear the blocker.','bad');
+  if (x.hold ?? x.blocked) return report('blocked','On hold','A label indicates triage, duplication or a blocker.','Wait for the maintainer to clear the blocker.','bad');
   const changed = rule && data && data.guide?.sha !== rule.sha;
   if (changed) problems.push('Project rules changed or could not be verified.');
   if (rule?.workflow==='milestone' && !changed && x.hasMilestone===false)
@@ -202,16 +279,21 @@ function assess(x, data) {
   if (rule?.label && !changed && !x.labels.some(s=>s.toLowerCase()===rule.label)) {
     return report('approval','Awaiting approval','Missing the project’s “'+rule.label+'” label.','Wait for the required label before requesting assignment.');
   }
+  if (claimFirst && related.prs.length)
+    return report('overlap','Possible claim · check discussion','Someone requested work in the discussion. The linked PR may only mention this issue.',
+      'Review the claim and replies first. Then compare the PR scope before taking any work.');
   if (related.prs.length)
     return report('overlap','Check for overlap','GitHub links an open or merged pull request to this issue. A mention alone does not confirm that the PR addresses the task.','Compare the PR title, description and changed files with the requested work. Check the project guide before taking another step.');
   if (related.claims.length)
     return report('claim','Possible claim','Someone has expressed interest or requested assignment in the discussion.','Read the discussion to verify remaining work. A comment alone does not confirm ownership.');
   if (demo) return report('practice','Practice issue','Fictional data. No GitHub request was made.','Review this practice plan.','ok',false,'I’d like to help. Could we confirm the scope before I start?');
-  if (!data) return report('preview','Unchecked','No assignee is listed. Discussion and PRs have not been checked.','Check the issue for recent activity.','neutral',false);
+  if (!data) return report('preview','Unchecked',own?'Check for changes before continuing.':'No assignee is listed. Discussion and PRs have not been checked.','Check the issue for recent activity.','neutral',own);
   if (rule?.workflow==='milestone' && x.hasMilestone==null)
     problems.push('The issue response did not establish whether a milestone exists.');
   if (problems.length || !data.guide || (checked && repository?.state!=='open'))
     return report('partial','Verify on GitHub','Some information is missing or has changed.','Read the current rules, discussion and related pull requests on GitHub before acting.');
+  if(own)return {...report('mine','Assigned to you','An assignee matches the username you entered.',
+    'Continue your assigned work. Confirm the latest scope and coordinate with any co-assignees.','ok',false),own:true};
   if (rule?.workflow==='milestone')return report('direct','Review milestone','A milestone is present. This project does not use assignment requests for human PRs.',rule.instruction,'neutral',false);
   if (rule?.workflow==='comment')return report('comment','Comment before work','No active claim was detected. Confirm this is a platform task.',rule.instruction,'neutral',false,
     'I’d like to work on this.');
@@ -221,10 +303,17 @@ function assess(x, data) {
     return report('author','Restricted claim','This issue was not confirmed as owner-created. Only the author or repository owner may claim it.','Verify your eligibility in the project guide.');
   if (rule) return report('request','Check eligibility','The required label is present and no conflicting activity was detected.',rule.instruction,'ok',false,
     rule.command || 'I’m considering this change. Would this approach fit the scope, and could I request assignment?');
-  return report('review','Review rules','No conflict found in the checked activity. This project’s assignment rules need manual review.',
+  const hint=data.guide.hint;
+  if(hint){
+    links.push({name:'Claim instruction · line '+hint.line,url:cleanGuide+'#L'+hint.line});
+    const limits=hint.limit?'the limit of '+hint.limit+' open assignments':'any assignment limits';
+    return report('command','Check claim instructions','The contribution guide describes a claim command. Your eligibility has not been verified.',
+      'Check the linked rule and '+limits+'. If eligible, comment '+hint.command+' and wait for assignment before starting.','neutral',false);
+  }
+  return report('review','Review rules','No active claim or linked PR was detected in the checked activity. Dependencies and project rules may need manual review.',
     'Read the linked contribution guide and confirm the process before asking.','neutral',false,
     'I’m interested in helping with this issue. Is this work still needed, and what scope would you recommend?');
 }
-const api={RULES,issueUrl,guideUrl,history,assess};
+const api={RULES,issueUrl,guideUrl,history,assess,guideCommand,forViewer,viewerLogin};
 if(typeof module!=='undefined') module.exports=api; else root.ScoutRules=api;
 })(typeof window!=='undefined'?window:globalThis);

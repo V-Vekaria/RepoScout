@@ -3,6 +3,7 @@
 'use strict';
 const core = typeof module==='undefined' ? root.RepoScout : require('./core.js');
 const rules = typeof module==='undefined' ? root.ScoutRules : require('./readiness.js');
+const deps = typeof module==='undefined' ? root.ScoutDependencies : require('./dependencies.js');
 const sources = typeof module==='undefined' ? root.ScoutSources : require('./sources.js');
 const host = 'https://api.github.com';
 const pageSize = 100;
@@ -101,6 +102,24 @@ function client(request = root.fetch.bind(root)) {
     if (signal?.aborted) throw signal.reason;
     if (!/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/blob\//i.test(url||'')) throw Error('No contribution guide confirmed.');
     const info={url,sha:known ? data.sha : null};
+    if(!known){
+      // Resolve a standard guide using our own REST path, never a supplied URL.
+      const match=url.match(/^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/blob\/([\w.-]+)\/((?:(?:docs|\.github)\/)?CONTRIBUTING(?:\.(?:md|markdown|txt|rst))?)$/i);
+      if(match&&match[1].toLowerCase()===id&&!/^\.+$/.test(match[2])){
+        try{
+          const {data:file}=await get('/repos/'+repo+'/contents/'+match[3],signal);
+          if(file?.type==='file' && file.path===match[3] && file.html_url===url &&
+             /^[a-f0-9]{40}$/i.test(file.sha) && !(file.size>256*1024)){
+            info.hint=rules.guideCommand(sources.decode(file,file.sha));
+          }
+        }catch(error){
+          if(signal?.aborted)throw error;
+          // Keep the verified manual link, and retry a failed read on the next check.
+          return info;
+        }
+      }
+    }
+    if(signal?.aborted)throw signal.reason;
     guides.set(id,{time:Date.now(),guide:info});
     return info;
   }
@@ -125,7 +144,7 @@ function client(request = root.fetch.bind(root)) {
     repositories.set(id,status);
     return status;
   }
-  async function check(repo,n,signal,force=false) {
+  async function check(repo,n,signal,force=false,peers=[]) {
     const item = await one(repo,n,signal);
     const info={events:[],guide:null,repository:null,problems:[]};
     const [thread,policy,status]=await Promise.allSettled([
@@ -148,6 +167,15 @@ function client(request = root.fetch.bind(root)) {
     else info.problems.push(policy.reason.message);
     if (status.status==='fulfilled') info.repository=status.value;
     else info.problems.push('Repository status unavailable. '+status.reason.message);
+    if(item.state==='open'&&(!info.repository||info.repository.state==='open')){
+      const others=typeof peers==='function'?await peers():peers;
+      if(signal?.aborted)throw signal.reason;
+      const result=await deps.verify(item,others,get,one,signal);
+      if(signal?.aborted)throw signal.reason;
+      info.dependencies=result.dependencies;
+      info.problems.push(...result.problems);
+      info.examined=result.examined;
+    }
     info.checked=Date.now();
     return {item,decision:rules.assess(item,info)};
   }

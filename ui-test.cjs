@@ -465,6 +465,7 @@ test('reviewing a cached report during an alert waits for the result and respect
       if(url.endsWith('/repos/a/b'))return repoReply();
       if(url.includes('/community'))return reply({files:{contributing:{html_url:'https://github.com/a/b/blob/main/CONTRIBUTING.md'}}});
       if(url.includes('/timeline'))return reply([]);
+      if(url.includes('/contents/'))return reply({},404);
       if(++lookup===3)return new Promise(resolve=>{finish=resolve;});
       return reply(raw(1,lookup>3?{assignees:[{login:'other'}]}:{}));
     },storedIssues());
@@ -649,4 +650,156 @@ test('rate-limited status checks keep reports usable and recover after retry',as
   assert.doesNotMatch(e.plan.text,/Suggested comment|Download checklist/);
   limited=false;await e.plan.button(/Recheck now/).click();
   assert.match(e.plan.text,/Download checklist/);
+});
+
+test('a delayed list exposes hidden prerequisites before offering a plan or alternative',async()=>{
+  const dependent=raw(22,{body:'Use job.configPath to read settings.',labels:['good first issue']});
+  const other=raw(19,{body:'Add job.configPath for new clients.',assignees:[{login:'helper'}]});
+  let finish;
+  const e=setup(url=>{
+    if(url.endsWith('/repos/a/b'))return repoReply();
+    if(url.includes('/community'))return reply({files:{contributing:{html_url:'https://github.com/a/b/blob/main/CONTRIBUTING.md'}}});
+    if(url.includes('/timeline'))return reply([]);
+    if(url.includes('/contents/'))return reply({},404);
+    if(url.endsWith('/22'))return reply(dependent);
+    if(url.endsWith('/19'))return reply(other);
+    if(url.endsWith('/2'))return reply(raw(2));
+    return new Promise(resolve=>{finish=resolve;});
+  });
+  const loading=e.submit('a/b#22');await tick();
+  assert.doesNotMatch(e.plan.text,/Download checklist/);
+  finish(reply([dependent,other,raw(2)]));await loading;await tick();
+  assert.match(e.plan.text,/Possible dependency/);assert.match(e.plan.text,/job\.configPath/);
+  assert.match(e.plan.text,/Check another · #2/);assert.doesNotMatch(e.plan.text,/Download checklist/);
+  await e.plan.button(/Copy Markdown/).click();assert.match(e.copied,/issues\/19/);
+  e.close.click();
+  assert.equal(e.issues.children[0].flat.find(n=>n.dataset.issueKey).dataset.issueKey,'a/b#2');
+  await e.issues.button(/Check issue/).click();assert.doesNotMatch(e.plan.text,/Check another/);
+});
+
+function assignmentView(patch={},events=[],store=new Map()){
+  const item=raw(5,{assignees:[{login:'octo'}],labels:['SWoC27','Easy'],...patch});
+  return setup(url=>{
+    if(url.endsWith('/repos/a/b'))return repoReply();
+    if(url.includes('/community'))return reply({files:{contributing:{html_url:'https://github.com/a/b/blob/main/CONTRIBUTING.md'}}});
+    if(url.includes('/contents/'))return reply({type:'file',sha:'b'.repeat(40),path:'CONTRIBUTING.md',html_url:'https://github.com/a/b/blob/main/CONTRIBUTING.md',
+      encoding:'base64',content:Buffer.from('Comment /claim on the issue.').toString('base64')});
+    if(url.includes('/timeline'))return reply(events);
+    if(url.endsWith('/5'))return reply(item);
+    return reply([item]);
+  },store);
+}
+test('an optional self-assignment handle stays local and updates a cached report both ways',async()=>{
+  const e=assignmentView({},[{event:'commented',body:'/claim',user:{login:'Octo'}}]);
+  await e.submit('a/b#5');await tick();assert.match(e.plan.text,/Assigned to @octo/);
+  e.close.click();e.unassigned.checked=false;e.unassigned.onchange();
+  const count=e.requests.length;
+  e.set('myLogin','@Octo');assert.match(e.issues.text,/Assigned to you/);
+  await e.issues.button(/Review check/).click();await e.plan.button(/Copy Markdown/).click();
+  assert.match(e.copied,/Continue/);assert.match(e.copied,/SWoC27/);
+  assert.doesNotMatch(e.copied,/Choose another|Suggested comment|After approval|request assignment|\/claim/);
+  assert.equal(e.requests.length,count);assert(!JSON.stringify([...e.store]).includes('octo'));
+  e.close.click();e.set('myLogin','someone-else');assert.doesNotMatch(e.issues.text,/Assigned to you/);
+  e.set('myLogin','octo');e.resetProfile.click();assert.equal(e.myLogin.value,'');
+  assert.doesNotMatch(e.issues.text,/Assigned to you/);assert(!e.requests.some(url=>url.includes('octo')));
+});
+test('self-assignment cannot clear a blocker or another person’s claim',async()=>{
+  for(const [patch,events,reason] of [[{labels:['blocked']},[],/On hold/],[{locked:true},[],/Locked/],
+    [{},[{event:'commented',body:'/claim',user:{login:'other'}}],/Possible claim/],
+    [{body:'Depends on #4'},[],/Verify on GitHub/]]){
+    const e=assignmentView(patch,events);e.set('myLogin','octo');
+    await e.submit('a/b#5');await tick();
+    assert.match(e.plan.text,reason);assert.match(e.plan.text,/Assigned to you/);
+    assert.doesNotMatch(e.plan.text,/Continue your|Suggested comment|After approval|Download checklist/);
+  }
+});
+test('guide commands are visible and copied only when appropriate, with a source line',async()=>{
+  const e=assignmentView({assignees:[]});
+  await e.submit('a/b#5');await tick();
+  assert.match(e.plan.text,/comment \/claim/i);assert(e.plan.flat.some(n=>n.href?.endsWith('CONTRIBUTING.md#L1')));
+  await e.plan.button(/Copy Markdown/).click();
+  assert.match(e.copied,/comment \/claim/i);assert.doesNotMatch(e.copied,/Suggested comment/);
+});
+test('explain equal fit inside the visible list and flag missing programme labels on request',async()=>{
+  const tasks=Array.from({length:6},(_,i)=>raw(i+1,{title:'Python reader '+i,body:'Fix reader. '.repeat(10),
+    updated_at:new Date(Date.now()-i*60000).toISOString(),labels:['Easy',...(i===1?['SWoC27']:[])],comments:i}));
+  const e=setup(()=>reply(tasks));await e.submit('a/b');
+  e.set('experience','beginner');e.set('skills','Python');
+  const top=e.issues.children[0].text;
+  assert.match(top,/Fit 15/);assert.match(top,/Tied with 5/);assert.match(top,/update/i);
+  assert.doesNotMatch(top,/SWoC27/);assert.match(e.issues.children[1].text,/verify.*PR/i);
+  e.swoc.checked=true;e.swoc.onchange();
+  assert.match(e.issues.children[0].text,/Missing SWoC27/);assert.equal(e.requests.length,1);
+  e.set('sort','recent');assert.doesNotMatch(e.issues.text,/Tied with/);
+  e.set('sort','fit');e.starter.checked=true;e.starter.onchange();assert.match(e.issues.text,/Tied with 5/);
+  e.resetProfile.click();assert(!e.swoc.checked);
+});
+
+test('a second page can put a new or cached checklist on hold before export',async()=>{
+  for(const cached of [false,true]){
+    let finish;
+    const dependent=raw(12,{body:'Check job.pageCount before running.'});
+    const source=raw(11,{body:'Add job.pageCount for documents.',assignees:[{login:'other'}]});
+    const e=setup(url=>{
+      if(url.endsWith('/repos/a/b'))return repoReply();
+      if(url.includes('/community'))return reply({files:{contributing:{html_url:'https://github.com/a/b/blob/main/CONTRIBUTING.md'}}});
+      if(url.includes('/contents/'))return reply({},404);
+      if(url.includes('/timeline'))return reply([]);
+      if(url.includes('&page=2'))return new Promise(resolve=>{finish=resolve;});
+      if(url.includes('&page=1'))return reply([dependent],200,'<more>; rel="next"');
+      return reply(url.endsWith('/11')?source:dependent);
+    });
+    await e.submit('a/b');
+    if(cached){
+      await e.issues.button(/Check issue/).click();
+      assert.match(e.plan.text,/Download checklist/);e.close.click();
+    }
+    const next=e.more.button(/Load more/).click();
+    const checking=e.issues.button(/Check issue|Review check/).click();
+    await tick();assert.doesNotMatch(e.plan.text,/Download checklist|Copy Markdown/);
+    finish(reply([source]));await Promise.all([next,checking]);
+    assert.match(e.plan.text,/Possible dependency/);
+    assert.doesNotMatch(e.plan.text,/Download checklist|Suggested comment/);
+    await e.plan.button(/Copy Markdown/).click();
+    assert.match(e.copied,/issues\/11/);
+    assert.doesNotMatch(e.copied,/After approval|Suggested comment/);
+  }
+});
+test('progress alone allows an assignee to continue, while combined holds still win',async()=>{
+  for(const label of ['in progress','claimed','WIP']){
+    for(const hold of [null,'needs triage','blocked','duplicate']){
+      const e=assignmentView({labels:[label,hold].filter(Boolean)});
+      e.set('myLogin','octo');await e.submit('a/b#5');await tick();
+      assert.match(e.plan.text,/Assigned to you/);
+      if(hold){
+        assert.match(e.plan.text,/On hold/);assert.doesNotMatch(e.plan.text,/Continue your|Download checklist/);
+      }else{
+        assert.match(e.plan.text,/Continue your/);assert.doesNotMatch(e.plan.text,/On hold|Suggested comment/);
+      }
+    }
+  }
+});
+test('a pending watch on another issue retires the open plan if it reveals a new dependency',async()=>{
+  const consumer=raw(1,{body:'Read job.pageCount from the request.'});
+  const provider=raw(2,{body:'Add job.pageCount to the request.'});
+  let requests=0,respond;
+  const e=setup(url=>{
+    if(url.endsWith('/repos/a/b'))return repoReply();
+    if(url.includes('/community'))return reply({files:{contributing:{html_url:'https://github.com/a/b/blob/main/CONTRIBUTING.md'}}});
+    if(url.includes('/contents/'))return reply({},404);
+    if(url.includes('/timeline'))return reply([]);
+    if(url.endsWith('/1'))return reply(consumer);
+    if(++requests===2)return new Promise(resolve=>{respond=resolve;});
+    return reply(requests===1?raw(2):provider);
+  },storedIssues(2));
+  await e.saved.click();watchOf(e,2).click();
+  const polling=e.checkChanges.click();
+  await e.issues.flat.find(n=>n.dataset.issueKey==='a/b#1').click();
+  assert.match(e.plan.text,/Download checklist/);
+  respond(reply(provider));await polling;
+  assert.match(e.plan.text,/Possible dependency/);
+  assert.doesNotMatch(e.plan.text,/Copy Markdown|Download checklist|Suggested comment/);
+  await e.plan.button(/Recheck now/).click();
+  assert.match(e.plan.text,/job\.pageCount/);assert.match(e.plan.text,/Download report/);
+  assert.doesNotMatch(e.plan.text,/Download checklist/);
 });

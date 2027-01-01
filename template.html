@@ -114,6 +114,11 @@
       <label for="skills">Skills <span class="sub">· comma separated</span></label>
       <input id="skills" type="text" placeholder="React, TypeScript, Python" maxlength="600" autocomplete="off">
       <div class="sub" id="profileHint"></div>
+      <label for="myLogin">My GitHub username <span class="sub">· optional</span></label>
+      <input id="myLogin" type="text" placeholder="@username" autocomplete="off" autocapitalize="none" maxlength="40" spellcheck="false" aria-describedby="ownerHint">
+      <p id="ownerHint" class="sub">Stays on this page until reload. Turn off “Unassigned only” to see your assignments.</p>
+      <p id="ownerError" class="error" role="status" hidden></p>
+      <label><input id="swoc" type="checkbox"> Check SWoC 2027 labels</label>
       <details id="skillLookup">
         <summary>Suggest skills from GitHub</summary>
         <p class="sub">Optional. Send a username to GitHub to see primary languages from up to 30 recent public repositories. Only the skills you add are saved here.</p>
@@ -141,6 +146,7 @@
 </dialog>
 <div id="toast" role="status" hidden></div>
 <script>/*CORE*/</script>
+<script>/*DEPENDENCIES*/</script>
 <script>/*READINESS*/</script>
 <script>/*SOURCES*/</script>
 <script>/*GITHUB*/</script>

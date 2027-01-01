@@ -125,6 +125,6 @@ function markdown(info){
   for(const problem of info.problems)lines.push('- '+problem);
   return lines.join('\n');
 }
-const api={sourceClient,fileMatches,docSections,markdown};
+const api={sourceClient,fileMatches,docSections,markdown,decode};
 if(typeof module!=='undefined')module.exports=api;else root.ScoutSources=api;
 })(typeof window!=='undefined'?window:globalThis);

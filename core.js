@@ -72,8 +72,9 @@ function normalize(raw, now = Date.now(), repo = '', includeClosed = false) {
     const progress = /^\s*\[wip\]/i.test(x.title || '') || label(/\b(in progress|in review|wip|claimed|work in progress|pr pending)\b/);
     const body = String(x.body || ''), title = String(x.title || 'Untitled');
     const dashboard = isTrackingDashboard(title,body);
-    const blocked = !!x.locked || progress || dashboard || names.includes('triage needed') ||
+    const hold = !!x.locked || dashboard || names.includes('triage needed') ||
       label(/\b(blocked|duplicate|wontfix|won.t fix|needs? triage|awaiting triage|pending triage|invalid|on hold|needs? decision|not planned)\b/);
+    const blocked = hold || progress;
     const docs = label(/\bdocs?\b|\bdocumentation\b/);
     const reasons = [], points = [];
     const add = (value, why) => { reasons.push(why); points.push({value, why}); };
@@ -87,9 +88,10 @@ function normalize(raw, now = Date.now(), repo = '', includeClosed = false) {
     if (blocked) add(-6, dashboard?'Tracking dashboard':'Blocked, in progress or awaiting triage');
     const score = points.reduce((s,p) => s+p.value,0);
     const item = { repo, number:x.number, key:repo.toLowerCase() + '#' + x.number, state:x.state,
+      blockedBy:Number.isSafeInteger(x.issue_dependencies_summary?.blocked_by) && x.issue_dependencies_summary.blocked_by>0 ? x.issue_dependencies_summary.blocked_by : 0,
       title, labels, assignees, updated,
       hasMilestone:x.milestone===null ? false : Number.isSafeInteger(x.milestone?.number)&&x.milestone.number>0 ? true : null,
-      fetched:now, age, starter, help, progress, blocked, dashboard, docs, score,
+      fetched:now, age, starter, help, progress, hold, blocked, dashboard, docs, score,
       reasons, points, body, comments:Number(x.comments)||0, locked:!!x.locked, author:x.user?.login || '' };
     item.evidence = evidence(item);
     item.level = issueLevel(item);
@@ -121,6 +123,17 @@ function normalizeProfile(raw = {}) {
 }
 function hasProfile(p) {
   return p.experience !== 'any' || p.interest !== 'any' || !!p.skills.length;
+}
+// The issue cannot establish whether a future PR will count towards the programme.
+function swocStatus(labels,requested=false){
+  const names=new Set(labels.map(label=>label.trim().toLowerCase()));
+  const tagged=names.has('swoc27');
+  if(!tagged&&!requested)return '';
+  const levels=['Easy','Medium','Hard'].filter(level=>names.has(level.toLowerCase()));
+  if(!tagged)return 'Missing SWoC27'+(!levels.length?' and difficulty labels':levels.length>1?' · conflicting difficulties':' label');
+  if(!levels.length)return 'SWoC27 · Missing difficulty (Easy, Medium or Hard)';
+  if(levels.length>1)return 'SWoC27 · Conflicting difficulty labels';
+  return 'SWoC27 + '+levels[0]+' on issue · verify PR labels and eligibility separately';
 }
 function issueLevel(issue) {
   const labels = issue.labels.map(fold).filter(s => !/\b(priority|impact|severity|size|risk)\b/.test(s));
@@ -251,6 +264,7 @@ function issueChanges(before,after) {
     changes.push(!after.assignees.length?'Assignment removed':before.assignees.length?'Assignee changed':'Assigned');
   }
   if(before.locked!==after.locked)changes.push(after.locked?'Locked':'Unlocked');
+  if(before.blockedBy!==after.blockedBy)changes.push('Dependencies changed');
   if(key(before.labels)!==key(after.labels))changes.push('Labels changed');
   if(before.comments!==after.comments)changes.push('Comments '+before.comments+' → '+after.comments);
   if(before.title!==after.title || before.body!==after.body)changes.push('Issue text changed');
@@ -264,6 +278,7 @@ function checklist(issue, repo, decision) {
   else lines.push('https://github.com/'+repo+'/issues/'+issue.number,'');
   if (decision) {
     lines.push('## '+decision.label,decision.reason,decision.next,'');
+    if(decision.programme)lines.push(decision.programme,'');
     for (const problem of decision.problems || []) lines.push('- '+quote(problem));
     for (const link of decision.links || []) lines.push('- '+quote(link.name)+' — '+link.url);
     if (decision.checked) lines.push('','Checked '+new Date(decision.checked).toISOString()+'. Recheck on GitHub before acting.');
@@ -271,10 +286,10 @@ function checklist(issue, repo, decision) {
   }
   if (issue.profileReasons?.length) lines.push('## Profile match',...issue.profileReasons.map(x=>'- '+quote(x)),'');
   for (const hit of issue.proofs || []) lines.push('> '+quote(hit.source)+' — '+quote(hit.text),'');
-  if (decision?.stop) return lines.concat('Pause here. Review the evidence or choose another issue.').join('\n');
-  const step=decision?.rule?.workflow ? decision.next :
+  if (decision?.stop) return lines.concat('Pause here. Review the evidence before taking further action.').join('\n');
+  const step=decision?.rule?.workflow||decision?.code==='command'||decision?.code==='mine' ? decision.next :
     'Confirm with maintainers that the issue is available and clarify the scope.';
-  const ready=decision?.code==='direct'||decision?.code==='comment';
+  const ready=['direct','comment','mine'].includes(decision?.code);
   lines.push('## Before starting','- [ ] Read the README and contribution guide.',
     '- [ ] Check the latest discussion and related pull requests.', '- [ ] '+step, '',
     ready?'## Implementation':'## After approval', '- [ ] Reproduce the problem or document the requested change.');
@@ -286,6 +301,6 @@ function checklist(issue, repo, decision) {
   return lines.join('\n');
 }
 
-const api={parseTarget,parseRepo,repoList,issueList,shortlistLimit,normalize,filterIssues,normalizeProfile,hasProfile,profileFit,issueLevel,checklist,skillKey,issueChanges};
+const api={parseTarget,parseRepo,repoList,issueList,shortlistLimit,normalize,filterIssues,normalizeProfile,hasProfile,profileFit,issueLevel,checklist,skillKey,issueChanges,swocStatus};
 if(typeof module!=='undefined') module.exports=api; else root.RepoScout=api;
 })(typeof window!=='undefined'?window:globalThis);
