@@ -274,7 +274,7 @@ function checklist(issue, repo, decision) {
   if (issue.profileReasons?.length) lines.push('## Profile match',...issue.profileReasons.map(x=>'- '+quote(x)),'');
   for (const hit of issue.proofs || []) lines.push('> '+quote(hit.source)+' — '+quote(hit.text),'');
   if (decision?.stop) return lines.concat('Pause here. Review the evidence or choose another issue.').join('\n');
-  const step=decision?.rule?.workflow ? decision.next :
+  const step=decision?.rule?.workflow||decision?.code==='command' ? decision.next :
     'Confirm with maintainers that the issue is available and clarify the scope.';
   const ready=decision?.code==='direct'||decision?.code==='comment';
   lines.push('## Before starting','- [ ] Read the README and contribution guide.',

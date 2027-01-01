@@ -33,6 +33,29 @@ const RULES = {
 };
 const issueUrl = x => 'https://github.com/'+x.repo+'/issues/'+x.number;
 const guideUrl = repo => 'https://github.com/'+repo+'/contribute';
+// A literal, positive instruction is a hint to read in context. Never execute
+// guide text, infer eligibility, or replace a reviewed rule with this fallback.
+function guideCommand(markdown){
+  const lines=markdown.replace(/<!--[\s\S]*?(?:-->|$)/g,s=>s.replace(/[^\n]/g,'')).split(/\r?\n/);
+  let fence='',example=false,hint;
+  for(const [i,raw] of lines.entries()){
+    if(/^(?: {4}|\t)/.test(raw))continue;
+    const text=raw.trim().replace(/^>\s*/,'');
+    if(fence){if(text.startsWith(fence))fence='';continue;}
+    const marker=text.match(/^(\x60{3,}|~{3,})/);
+    if(marker){fence=marker[1];continue;}
+    if(/^#{1,6} /.test(text))example=/\b(?:examples?|samples?|deprecated|legacy)\b/i.test(text);
+    if(example||!/(?:^|\s|[\x60*])\/(?:assign|claim)\b/i.test(text))continue;
+    const line=text.replace(/[*\x60]/g,'').replace(/^(?:[-+]|\d+[.)])\s+/,'');
+    if(/\b(?:not|never|avoid|don't|don’t|only|instead|unless|if|examples?|deprecated|formerly|cannot|disabled|no longer)\b|[;<>@]/i.test(line))return;
+    const instruction=line.match(/^(?:(?:rule\b[^:]{0,65}|(?:to |how to )?(?:claim|assign)[^,:]{0,60})[:,]\s*)?(?:please\s+)?(?:comment(?: with)?|type|post|use|write)\s+(\/claim|\/assign)(?:\s+\(or\s+\/(?:claim|assign)\))?(?:[.!]?$|\s+(?:on|to|in|as|before|and)\b)/i);
+    if(!instruction||hint)return;
+    const context=lines.slice(i,i+5).join(' ').replace(/[>*\x60]/g,'').replace(/\s+/g,' ');
+    const limit=context.match(/\blimit\s*[:=]?\s*(\d{1,3}) open (?:assigned )?issues\b/i);
+    hint={command:instruction[1].toLowerCase(),line:i+1,limit:limit?.[1]};
+  }
+  return hint;
+}
 const explicitStop = /\b(?:do not|don['’]t|please avoid|never)\s+(?:ask (?:for (?:an? )?(?:assignment|assign)|to be assigned)|claim|request (?:an? )?assignment|assign yourself|work on (?:this|the issue)|submit (?:a )?(?:pr|pull request)|start work)|\b(?:discussion only|not (?:open|available) for (?:assignment|contribution)|tracking issue only|no (?:pr|prs|pull requests) (?:please|wanted|accepted))\b/i;
 const keepUnassigned=/(?:^|[.!?:;,]\s+)(?:please\s+)?(?:leave|keep) (?:this(?: issue| task)?|it|the issue) unassigned\b/i;
 function restrictsWork(lines){
@@ -259,10 +282,17 @@ function assess(x, data, hints=[]) {
     return report('author','Restricted claim','This issue was not confirmed as owner-created. Only the author or repository owner may claim it.','Verify your eligibility in the project guide.');
   if (rule) return report('request','Check eligibility','The required label is present and no conflicting activity was detected.',rule.instruction,'ok',false,
     rule.command || 'I’m considering this change. Would this approach fit the scope, and could I request assignment?');
+  const hint=data.guide.hint;
+  if(hint){
+    links.push({name:'Claim instruction · line '+hint.line,url:cleanGuide+'#L'+hint.line});
+    const limits=hint.limit?'the limit of '+hint.limit+' open assignments':'any assignment limits';
+    return report('command','Check claim instructions','The contribution guide describes a claim command. Your eligibility has not been verified.',
+      'Check the linked rule and '+limits+'. If eligible, comment '+hint.command+' and wait for assignment before starting.','neutral',false);
+  }
   return report('review','Review rules','No active claim or linked PR was detected in the checked activity. Dependencies and project rules may need manual review.',
     'Read the linked contribution guide and confirm the process before asking.','neutral',false,
     'I’m interested in helping with this issue. Is this work still needed, and what scope would you recommend?');
 }
-const api={RULES,issueUrl,guideUrl,history,assess};
+const api={RULES,issueUrl,guideUrl,history,assess,guideCommand};
 if(typeof module!=='undefined') module.exports=api; else root.ScoutRules=api;
 })(typeof window!=='undefined'?window:globalThis);

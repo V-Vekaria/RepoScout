@@ -721,3 +721,45 @@ test('multiple text dependencies are bounded and excess references require manua
   assert.match(d.problems.join(' '),/three/);assert(d.stop);
   assert(!calls.some(url=>url.endsWith('/40')));
 });
+
+test('a direct guide instruction identifies the command and points at the limit, without auto-posting',async()=>{
+  const guide='## Assignment\n\n> **Rule — Get assigned first:** Comment **'+'\x60/claim\x60** (or **\x60/assign\x60**) on an\n'+
+    '> unassigned issue before you start.\n> (limit: **2** open assigned issues at a time, use /unclaim to release).';
+  const {calls,check}=dependencyFixture(consumer,null,{guide});
+  const {item,decision:d}=await check();
+  assert.equal(d.code,'command');assert(!d.stop&&!d.draft);
+  assert.match(d.next,/2 open/);assert.match(d.next,/comment \/claim/i);
+  assert(d.links.some(l=>l.url.endsWith('/CONTRIBUTING.md#L3')));
+  assert(calls.some(url=>url.endsWith('/contents/CONTRIBUTING.md')));
+  assert.match(core.checklist(item,item.repo,d),/comment \/claim/i);
+  assert.equal((await dependencyFixture(consumer,null,{guide,events:[comment('dev','/claim')]}).check()).decision.code,'claim');
+  assert.equal((await dependencyFixture(peer(12,'Blocked by #11'),reply(provider),{guide}).check()).decision.code,'dependency');
+});
+test('guide parsing ignores examples, conflicting rules and commands with arguments',()=>{
+  for(const text of ['Comment /assign on the issue.','To claim an issue, type \x60/assign\x60 in a comment.','- Use /assign to claim this issue.']){
+    assert.equal(rules.guideCommand(text)?.command,'/assign',text);
+  }
+  for(const text of ['Do not comment /assign.','Never use /claim.','For example, comment /claim.',
+    '## Examples\nComment /claim','<!-- Comment /claim -->','~~~\nComment /claim\n~~~','    Comment /claim',
+    'Comment /claim @other','Comment /assign-me','Comment /assign on the issue.\nDo not use /assign.',
+    'Comment /claim if you are a maintainer.','Comment /assign.\nComment /claim.', 'Comment /assign; echo hello',
+    'Comment /claim on the issue.\nOnly maintainers can use /claim.','Send /assign by email']){
+    assert(!rules.guideCommand(text),text);
+  }
+});
+test('the guide reader stays on a recognised path in the current repo and cannot bypass a pinned guide',async()=>{
+  for(const url of ['https://github.com/other/repo/blob/main/CONTRIBUTING.md','https://github.com/sample/lib/blob/main/readme.md',
+    'https://github.com/sample/lib/blob/main/../CONTRIBUTING.md','https://github.com/sample/lib/blob/main/docs/CONTRIBUTING.md?force=1']){
+    const calls=[];
+    const api=client(async path=>{
+      calls.push(path);
+      if(path.includes('/community'))return reply({files:{contributing:{html_url:url}}});
+      if(path.includes('/timeline'))return reply([]);
+      if(path.endsWith('/repos/sample/lib'))return reply({...metadata,full_name:'sample/lib'});
+      return reply(raw);
+    });
+    const {decision:d}=await api.check('sample/lib',25);
+    assert(!calls.some(p=>p.includes('/contents/')));assert.notEqual(d.code,'command');
+  }
+  assert.equal(rules.assess(issue(),{...full,guide:{...guide,sha:'changed',hint:{command:'/claim'}}}).code,'partial');
+});

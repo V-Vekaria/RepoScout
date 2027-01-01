@@ -102,6 +102,24 @@ function client(request = root.fetch.bind(root)) {
     if (signal?.aborted) throw signal.reason;
     if (!/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/blob\//i.test(url||'')) throw Error('No contribution guide confirmed.');
     const info={url,sha:known ? data.sha : null};
+    if(!known){
+      // Resolve a standard guide using our own REST path, never a supplied URL.
+      const match=url.match(/^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/blob\/([\w.-]+)\/((?:(?:docs|\.github)\/)?CONTRIBUTING(?:\.(?:md|markdown|txt|rst))?)$/i);
+      if(match&&match[1].toLowerCase()===id&&!/^\.+$/.test(match[2])){
+        try{
+          const {data:file}=await get('/repos/'+repo+'/contents/'+match[3],signal);
+          if(file?.type==='file' && file.path===match[3] && file.html_url===url &&
+             /^[a-f0-9]{40}$/i.test(file.sha) && !(file.size>256*1024)){
+            info.hint=rules.guideCommand(sources.decode(file,file.sha));
+          }
+        }catch(error){
+          if(signal?.aborted)throw error;
+          // Keep the verified manual link, and retry a failed read on the next check.
+          return info;
+        }
+      }
+    }
+    if(signal?.aborted)throw signal.reason;
     guides.set(id,{time:Date.now(),guide:info});
     return info;
   }

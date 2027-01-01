@@ -465,6 +465,7 @@ test('reviewing a cached report during an alert waits for the result and respect
       if(url.endsWith('/repos/a/b'))return repoReply();
       if(url.includes('/community'))return reply({files:{contributing:{html_url:'https://github.com/a/b/blob/main/CONTRIBUTING.md'}}});
       if(url.includes('/timeline'))return reply([]);
+      if(url.includes('/contents/'))return reply({},404);
       if(++lookup===3)return new Promise(resolve=>{finish=resolve;});
       return reply(raw(1,lookup>3?{assignees:[{login:'other'}]}:{}));
     },storedIssues());
