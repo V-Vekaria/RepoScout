@@ -176,6 +176,7 @@ function history(events) {
 function closesIssue(pr,x){
   const sameRepo=pr.html_url.toLowerCase().startsWith('https://github.com/'+x.repo.toLowerCase()+'/pull/');
   return commentLines(pr.body).some(line=>{
+    if(/\b(?:not|never|won't|doesn't|cannot|example|unrelated)\b/i.test(line))return false;
     for(const m of line.matchAll(/\b(?:fix(?:es|ed)?|clos(?:e|es|ed)|resolv(?:e|es|ed))\s*:?\s+(?:([\w.-]+\/[\w.-]+))?#(\d+)\b/gi)){
       if(Number(m[2])===x.number && (m[1]?m[1].toLowerCase()===x.repo.toLowerCase():sameRepo))return true;
     }
@@ -193,6 +194,14 @@ function forViewer(decision,input){
   if(!name||!decision.owners?.includes(name))return decision;
   const own=decision.ownerCheck;
   if(own.code==='mine')return own;
+  const pr=own.submission;
+  if(pr?.author===name){
+    const label=pr.direct?'Follow your PR':'Check your PR’s scope';
+    const next=pr.direct?'Check CI and the review discussion. Update the existing branch if changes are requested.':
+      'Confirm which work your PR covers before continuing on the issue.';
+    return {...own,label:'Assigned to you · '+label,own:true,tone:'neutral',
+      reason:'Your open PR #'+pr.number+' is linked to this issue.',next};
+  }
   return {...own,label:'Assigned to you · '+own.label,stop:true,draft:'',own:true};
 }
 function assess(x, data, hints=[], own=false) {
@@ -282,8 +291,20 @@ function assess(x, data, hints=[], own=false) {
   if (claimFirst && related.prs.length)
     return report('overlap','Possible claim · check discussion','Someone requested work in the discussion. The linked PR may only mention this issue.',
       'Review the claim and replies first. Then compare the PR scope before taking any work.');
-  if (related.prs.length)
-    return report('overlap','Check for overlap','GitHub links an open or merged pull request to this issue. A mention alone does not confirm that the PR addresses the task.','Compare the PR title, description and changed files with the requested work. Check the project guide before taking another step.');
+  if (related.prs.length){
+    const overlap=report('overlap','Check for overlap','GitHub links an open or merged pull request to this issue. A mention alone does not confirm that the PR addresses the task.','Compare the PR title, description and changed files with the requested work. Check the project guide before taking another step.');
+    // The reporter may be a co-assignee. Compare the author to each viewer
+    // when rendering, never to the first account that opened a cached report.
+    const [pr]=related.prs;
+    if(own && related.prs.length===1 && !related.claims.length && !problems.length &&
+       data.guide && repository?.state==='open' && pr.state==='open' && !pr.pull_request.merged_at &&
+       pr.html_url.toLowerCase().startsWith('https://github.com/'+x.repo.toLowerCase()+'/pull/')){
+      const author=typeof pr.user?.login==='string'?pr.user.login.toLowerCase():'';
+      if(author && owners.includes(author))
+        overlap.submission={author,number:pr.html_url.split('/').pop(),direct:closesIssue(pr,x)};
+    }
+    return overlap;
+  }
   if (related.claims.length)
     return report('claim','Possible claim','Someone has expressed interest or requested assignment in the discussion.','Read the discussion to verify remaining work. A comment alone does not confirm ownership.');
   if (demo) return report('practice','Practice issue','Fictional data. No GitHub request was made.','Review this practice plan.','ok',false,'I’d like to help. Could we confirm the scope before I start?');
