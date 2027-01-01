@@ -29,7 +29,10 @@ In the [four-issue replay](https://v-vekaria.github.io/RepoScout/#replay), selec
 
 ## What a recommendation means
 
-- **Fit** is a points total. Open **Why this score?** for contributions from labels, activity, assignment, issue text and your profile. A score is neither a percentage nor a prediction of acceptance.
+- **Fit** is a points total. Open **Why this score?** for the breakdown. Tied cards show activity and comment counts. In Best fit, warnings that put work on hold come last, then ties are ordered by the latest update and issue number.
+- **Possible dependency** means you should check a prerequisite before starting. RepoScout compares the issues you loaded, including assigned ones, and checks the source issue when you open the report. A matching field name is a clue, and some dependencies will be missed.
+- **My GitHub username** is optional. Enter it to recognise your assignments in this tab. Turn off **Unassigned only** to see them. Your username stays local and clears on reload. The separate language lookup sends a username to GitHub only on request.
+- **Check SWoC 2027 labels** highlights missing or conflicting issue labels. Check the actual pull request with the [programme tools](https://www.swoc.in/tools) before expecting points.
 - **Availability** is separate. An unassigned issue can be blocked, under discussion or partly addressed by an existing pull request. Choose **Check issue** to read the evidence. RepoScout also checks for archived or disabled projects and disabled issue trackers. The last push date gives context about activity. It cannot tell you when a maintainer will reply.
 - **Next step** may be to wait, compare a pull request, verify the guide or ask for assignment. The app prepares a report or checklist. It never posts a comment, requests an assignment or runs commands from an issue.
 - **Find files and setup** checks filenames mentioned in an issue and links to matching files, setup and test sections at a specific revision. It is optional on live checklists and PR overlap reports. The same links appear in your Markdown export.

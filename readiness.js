@@ -182,7 +182,20 @@ function closesIssue(pr,x){
     return false;
   });
 }
-function assess(x, data, hints=[]) {
+function viewerLogin(input){
+  const name=String(input||'').trim().replace(/^@/,'').toLowerCase();
+  return name.length<=39 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name)?name:'';
+}
+// Interpret the same cached public evidence for a different viewer without
+// ever adding the self-reported handle to requests, bookmarks or shared links.
+function forViewer(decision,input){
+  const name=viewerLogin(input);
+  if(!name||!decision.owners?.includes(name))return decision;
+  const own=decision.ownerCheck;
+  if(own.code==='mine')return own;
+  return {...own,label:'Assigned to you · '+own.label,stop:true,draft:'',own:true};
+}
+function assess(x, data, hints=[], own=false) {
   const rule = RULES[x.repo.toLowerCase()];
   const demo = !!x.sample;
   const links = [];
@@ -197,6 +210,8 @@ function assess(x, data, hints=[]) {
   if (!demo && cleanGuide) links.push({name:'Contribution guide',url:cleanGuide});
   else if (!demo && rule) links.push({name:'Project rules',url:'https://github.com/'+x.repo+'/blob/'+(rule.branch||'main')+'/CONTRIBUTING.md'});
   const related = history(data?.events);
+  const owners=x.assignees.map(a=>a.toLowerCase());
+  if(own)related.claims=related.claims.filter(e=>!owners.includes(e.user.login.toLowerCase()));
   const dependencies=data?.dependencies||hints;
   const first=dependencies[0];
   for(const dep of dependencies.slice(0,5)){
@@ -240,15 +255,19 @@ function assess(x, data, hints=[]) {
     first?.native ? 'GitHub lists '+ref+' as an open blocker.' :
     first ? 'The issue names '+ref+' as a prerequisite.' :
     x.blockedBy ? 'GitHub reports an open dependency.' : '';
-  if (x.assignees.length) return report('assigned','Assigned','Assigned to '+x.assignees.map(a=>'@'+a).join(', ')+'.'+(dependency?' '+dependency:''),alternative,'bad');
-  if (x.locked) return report('locked','Locked','The conversation is locked.',alternative,'bad');
+  if (owners.length&&!own) {
+    const normal=report('assigned','Assigned','Assigned to '+x.assignees.map(a=>'@'+a).join(', ')+'.'+(dependency?' '+dependency:''),
+      'If this is you, enter your username in My profile and recheck. Otherwise review the discussion or choose another issue.','bad');
+    return {...normal,owners,ownerCheck:assess(x,data,hints,true)};
+  }
+  if (x.locked) return report('locked','Locked','The conversation is locked.',own?'Check the maintainer’s latest instructions.':alternative,'bad');
   if (x.dashboard)
     return report('dashboard','Tracking dashboard','This issue collects updates across multiple items.','Choose an individual issue and check its current status before requesting work.');
   if (restrictsWork(commentLines(x.title+'\n'+x.body,true)) || related.restriction)
     return report('restricted','Do not claim','The issue or a maintainer explicitly restricts assignment or work.','Read the instruction in context and look for a separate task.','bad');
   if(dependency)return report('dependency',first?.native?'Blocked by dependency':'Possible dependency',dependency,
     'Wait before starting. Check the prerequisite and confirm with the maintainer that the needed change is available.');
-  if (x.progress)
+  if (x.progress&&!own)
     return report('progress','In progress','This work is marked as underway despite having no listed assignee.',alternative,'bad');
   if (x.blocked) return report('blocked','On hold','A label indicates triage, duplication or a blocker.','Wait for the maintainer to clear the blocker.','bad');
   const changed = rule && data && data.guide?.sha !== rule.sha;
@@ -268,11 +287,13 @@ function assess(x, data, hints=[]) {
   if (related.claims.length)
     return report('claim','Possible claim','Someone has expressed interest or requested assignment in the discussion.','Read the discussion to verify remaining work. A comment alone does not confirm ownership.');
   if (demo) return report('practice','Practice issue','Fictional data. No GitHub request was made.','Review this practice plan.','ok',false,'I’d like to help. Could we confirm the scope before I start?');
-  if (!data) return report('preview','Unchecked','No assignee is listed. Discussion and PRs have not been checked.','Check the issue for recent activity.','neutral',false);
+  if (!data) return report('preview','Unchecked',own?'Check for changes before continuing.':'No assignee is listed. Discussion and PRs have not been checked.','Check the issue for recent activity.','neutral',own);
   if (rule?.workflow==='milestone' && x.hasMilestone==null)
     problems.push('The issue response did not establish whether a milestone exists.');
   if (problems.length || !data.guide || (checked && repository?.state!=='open'))
     return report('partial','Verify on GitHub','Some information is missing or has changed.','Read the current rules, discussion and related pull requests on GitHub before acting.');
+  if(own)return {...report('mine','Assigned to you','An assignee matches the username you entered.',
+    'Continue your assigned work. Confirm the latest scope and coordinate with any co-assignees.','ok',false),own:true};
   if (rule?.workflow==='milestone')return report('direct','Review milestone','A milestone is present. This project does not use assignment requests for human PRs.',rule.instruction,'neutral',false);
   if (rule?.workflow==='comment')return report('comment','Comment before work','No active claim was detected. Confirm this is a platform task.',rule.instruction,'neutral',false,
     'I’d like to work on this.');
@@ -293,6 +314,6 @@ function assess(x, data, hints=[]) {
     'Read the linked contribution guide and confirm the process before asking.','neutral',false,
     'I’m interested in helping with this issue. Is this work still needed, and what scope would you recommend?');
 }
-const api={RULES,issueUrl,guideUrl,history,assess,guideCommand};
+const api={RULES,issueUrl,guideUrl,history,assess,guideCommand,forViewer,viewerLogin};
 if(typeof module!=='undefined') module.exports=api; else root.ScoutRules=api;
 })(typeof window!=='undefined'?window:globalThis);

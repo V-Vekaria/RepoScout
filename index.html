@@ -121,6 +121,8 @@ select {appearance:none;padding-right:32px;background-image:linear-gradient(45de
 background-position:calc(100% - 17px) 51%,calc(100% - 12px) 51%;background-size:5px 5px;background-repeat:no-repeat;cursor:pointer}
 #profileHint:not(:empty) {margin-top:8px;color:var(--sun)}
 #resetProfile {margin-top:8px}
+#ownerHint {margin:7px 0 12px;line-height:1.4}
+#ownerError {margin:0 0 12px}
 #skillLookup {border-block:1px solid var(--edge);padding:12px 0;overflow-wrap:anywhere}
 #skillLookup summary {font-size:.9rem}
 #skillLookup #suggestSkills {margin-top:9px}
@@ -376,6 +378,11 @@ dialog .close {flex-shrink:0}
       <label for="skills">Skills <span class="sub">· comma separated</span></label>
       <input id="skills" type="text" placeholder="React, TypeScript, Python" maxlength="600" autocomplete="off">
       <div class="sub" id="profileHint"></div>
+      <label for="myLogin">My GitHub username <span class="sub">· optional</span></label>
+      <input id="myLogin" type="text" placeholder="@username" autocomplete="off" autocapitalize="none" maxlength="40" spellcheck="false" aria-describedby="ownerHint">
+      <p id="ownerHint" class="sub">Stays on this page until reload. Turn off “Unassigned only” to see your assignments.</p>
+      <p id="ownerError" class="error" role="status" hidden></p>
+      <label><input id="swoc" type="checkbox"> Check SWoC 2027 labels</label>
       <details id="skillLookup">
         <summary>Suggest skills from GitHub</summary>
         <p class="sub">Optional. Send a username to GitHub to see primary languages from up to 30 recent public repositories. Only the skills you add are saved here.</p>
@@ -528,6 +535,17 @@ function normalizeProfile(raw = {}) {
 function hasProfile(p) {
   return p.experience !== 'any' || p.interest !== 'any' || !!p.skills.length;
 }
+// The issue cannot establish whether a future PR will count towards the programme.
+function swocStatus(labels,requested=false){
+  const names=new Set(labels.map(label=>label.trim().toLowerCase()));
+  const tagged=names.has('swoc27');
+  if(!tagged&&!requested)return '';
+  const levels=['Easy','Medium','Hard'].filter(level=>names.has(level.toLowerCase()));
+  if(!tagged)return 'Missing SWoC27'+(!levels.length?' and difficulty labels':levels.length>1?' · conflicting difficulties':' label');
+  if(!levels.length)return 'SWoC27 · Missing difficulty (Easy, Medium or Hard)';
+  if(levels.length>1)return 'SWoC27 · Conflicting difficulty labels';
+  return 'SWoC27 + '+levels[0]+' on issue · verify PR labels and eligibility separately';
+}
 function issueLevel(issue) {
   const labels = issue.labels.map(fold).filter(s => !/\b(priority|impact|severity|size|risk)\b/.test(s));
   if (labels.some(s=>/\b(advanced|expert|hard|difficult)\b/.test(s))) return 'advanced';
@@ -671,6 +689,7 @@ function checklist(issue, repo, decision) {
   else lines.push('https://github.com/'+repo+'/issues/'+issue.number,'');
   if (decision) {
     lines.push('## '+decision.label,decision.reason,decision.next,'');
+    if(decision.programme)lines.push(decision.programme,'');
     for (const problem of decision.problems || []) lines.push('- '+quote(problem));
     for (const link of decision.links || []) lines.push('- '+quote(link.name)+' — '+link.url);
     if (decision.checked) lines.push('','Checked '+new Date(decision.checked).toISOString()+'. Recheck on GitHub before acting.');
@@ -678,10 +697,10 @@ function checklist(issue, repo, decision) {
   }
   if (issue.profileReasons?.length) lines.push('## Profile match',...issue.profileReasons.map(x=>'- '+quote(x)),'');
   for (const hit of issue.proofs || []) lines.push('> '+quote(hit.source)+' — '+quote(hit.text),'');
-  if (decision?.stop) return lines.concat('Pause here. Review the evidence or choose another issue.').join('\n');
-  const step=decision?.rule?.workflow||decision?.code==='command' ? decision.next :
+  if (decision?.stop) return lines.concat('Pause here. Review the evidence before taking further action.').join('\n');
+  const step=decision?.rule?.workflow||decision?.code==='command'||decision?.code==='mine' ? decision.next :
     'Confirm with maintainers that the issue is available and clarify the scope.';
-  const ready=decision?.code==='direct'||decision?.code==='comment';
+  const ready=['direct','comment','mine'].includes(decision?.code);
   lines.push('## Before starting','- [ ] Read the README and contribution guide.',
     '- [ ] Check the latest discussion and related pull requests.', '- [ ] '+step, '',
     ready?'## Implementation':'## After approval', '- [ ] Reproduce the problem or document the requested change.');
@@ -693,7 +712,7 @@ function checklist(issue, repo, decision) {
   return lines.join('\n');
 }
 
-const api={parseTarget,parseRepo,repoList,issueList,shortlistLimit,normalize,filterIssues,normalizeProfile,hasProfile,profileFit,issueLevel,checklist,skillKey,issueChanges};
+const api={parseTarget,parseRepo,repoList,issueList,shortlistLimit,normalize,filterIssues,normalizeProfile,hasProfile,profileFit,issueLevel,checklist,skillKey,issueChanges,swocStatus};
 if(typeof module!=='undefined') module.exports=api; else root.RepoScout=api;
 })(typeof window!=='undefined'?window:globalThis);
 </script>
@@ -996,7 +1015,20 @@ function closesIssue(pr,x){
     return false;
   });
 }
-function assess(x, data, hints=[]) {
+function viewerLogin(input){
+  const name=String(input||'').trim().replace(/^@/,'').toLowerCase();
+  return name.length<=39 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name)?name:'';
+}
+// Interpret the same cached public evidence for a different viewer without
+// ever adding the self-reported handle to requests, bookmarks or shared links.
+function forViewer(decision,input){
+  const name=viewerLogin(input);
+  if(!name||!decision.owners?.includes(name))return decision;
+  const own=decision.ownerCheck;
+  if(own.code==='mine')return own;
+  return {...own,label:'Assigned to you · '+own.label,stop:true,draft:'',own:true};
+}
+function assess(x, data, hints=[], own=false) {
   const rule = RULES[x.repo.toLowerCase()];
   const demo = !!x.sample;
   const links = [];
@@ -1011,6 +1043,8 @@ function assess(x, data, hints=[]) {
   if (!demo && cleanGuide) links.push({name:'Contribution guide',url:cleanGuide});
   else if (!demo && rule) links.push({name:'Project rules',url:'https://github.com/'+x.repo+'/blob/'+(rule.branch||'main')+'/CONTRIBUTING.md'});
   const related = history(data?.events);
+  const owners=x.assignees.map(a=>a.toLowerCase());
+  if(own)related.claims=related.claims.filter(e=>!owners.includes(e.user.login.toLowerCase()));
   const dependencies=data?.dependencies||hints;
   const first=dependencies[0];
   for(const dep of dependencies.slice(0,5)){
@@ -1054,15 +1088,19 @@ function assess(x, data, hints=[]) {
     first?.native ? 'GitHub lists '+ref+' as an open blocker.' :
     first ? 'The issue names '+ref+' as a prerequisite.' :
     x.blockedBy ? 'GitHub reports an open dependency.' : '';
-  if (x.assignees.length) return report('assigned','Assigned','Assigned to '+x.assignees.map(a=>'@'+a).join(', ')+'.'+(dependency?' '+dependency:''),alternative,'bad');
-  if (x.locked) return report('locked','Locked','The conversation is locked.',alternative,'bad');
+  if (owners.length&&!own) {
+    const normal=report('assigned','Assigned','Assigned to '+x.assignees.map(a=>'@'+a).join(', ')+'.'+(dependency?' '+dependency:''),
+      'If this is you, enter your username in My profile and recheck. Otherwise review the discussion or choose another issue.','bad');
+    return {...normal,owners,ownerCheck:assess(x,data,hints,true)};
+  }
+  if (x.locked) return report('locked','Locked','The conversation is locked.',own?'Check the maintainer’s latest instructions.':alternative,'bad');
   if (x.dashboard)
     return report('dashboard','Tracking dashboard','This issue collects updates across multiple items.','Choose an individual issue and check its current status before requesting work.');
   if (restrictsWork(commentLines(x.title+'\n'+x.body,true)) || related.restriction)
     return report('restricted','Do not claim','The issue or a maintainer explicitly restricts assignment or work.','Read the instruction in context and look for a separate task.','bad');
   if(dependency)return report('dependency',first?.native?'Blocked by dependency':'Possible dependency',dependency,
     'Wait before starting. Check the prerequisite and confirm with the maintainer that the needed change is available.');
-  if (x.progress)
+  if (x.progress&&!own)
     return report('progress','In progress','This work is marked as underway despite having no listed assignee.',alternative,'bad');
   if (x.blocked) return report('blocked','On hold','A label indicates triage, duplication or a blocker.','Wait for the maintainer to clear the blocker.','bad');
   const changed = rule && data && data.guide?.sha !== rule.sha;
@@ -1082,11 +1120,13 @@ function assess(x, data, hints=[]) {
   if (related.claims.length)
     return report('claim','Possible claim','Someone has expressed interest or requested assignment in the discussion.','Read the discussion to verify remaining work. A comment alone does not confirm ownership.');
   if (demo) return report('practice','Practice issue','Fictional data. No GitHub request was made.','Review this practice plan.','ok',false,'I’d like to help. Could we confirm the scope before I start?');
-  if (!data) return report('preview','Unchecked','No assignee is listed. Discussion and PRs have not been checked.','Check the issue for recent activity.','neutral',false);
+  if (!data) return report('preview','Unchecked',own?'Check for changes before continuing.':'No assignee is listed. Discussion and PRs have not been checked.','Check the issue for recent activity.','neutral',own);
   if (rule?.workflow==='milestone' && x.hasMilestone==null)
     problems.push('The issue response did not establish whether a milestone exists.');
   if (problems.length || !data.guide || (checked && repository?.state!=='open'))
     return report('partial','Verify on GitHub','Some information is missing or has changed.','Read the current rules, discussion and related pull requests on GitHub before acting.');
+  if(own)return {...report('mine','Assigned to you','An assignee matches the username you entered.',
+    'Continue your assigned work. Confirm the latest scope and coordinate with any co-assignees.','ok',false),own:true};
   if (rule?.workflow==='milestone')return report('direct','Review milestone','A milestone is present. This project does not use assignment requests for human PRs.',rule.instruction,'neutral',false);
   if (rule?.workflow==='comment')return report('comment','Comment before work','No active claim was detected. Confirm this is a platform task.',rule.instruction,'neutral',false,
     'I’d like to work on this.');
@@ -1107,7 +1147,7 @@ function assess(x, data, hints=[]) {
     'Read the linked contribution guide and confirm the process before asking.','neutral',false,
     'I’m interested in helping with this issue. Is this work still needed, and what scope would you recommend?');
 }
-const api={RULES,issueUrl,guideUrl,history,assess,guideCommand};
+const api={RULES,issueUrl,guideUrl,history,assess,guideCommand,forViewer,viewerLogin};
 if(typeof module!=='undefined') module.exports=api; else root.ScoutRules=api;
 })(typeof window!=='undefined'?window:globalThis);
 </script>
@@ -1837,7 +1877,10 @@ function applyProfile(reset=false) {
   profile=reset ? core.normalizeProfile() : core.normalizeProfile({
     experience:$('experience').value,interest:$('interest').value,skills:$('skills').value
   });
-  if(reset){setProfileFields();clearSuggestions(true);}
+  if(reset){
+    setProfileFields();clearSuggestions(true);
+    $('myLogin').value='';$('swoc').checked=false;message('ownerError','');
+  }
   const tooMany=$('skills').value.split(',').filter(s=>s.trim()).length>12 || $('skills').value.split(',').some(s=>s.trim().length>50);
   $('profileHint').textContent=tooMany?'Using up to 12 skills, each at most 50 characters.':'';
   save(PROFILE,core.hasProfile(profile)?profile:null);updateSkillChoices();
@@ -1911,6 +1954,12 @@ $('compare').onclick=()=>openModal('compare','Compare repos');
 $('experience').onchange=$('interest').onchange=()=>applyProfile();
 $('skills').oninput=()=>{clearTimeout(typing);typing=setTimeout(()=>applyProfile(),220);};
 $('skills').onchange=()=>applyProfile();
+$('myLogin').oninput=$('myLogin').onchange=()=>{
+  const login=$('myLogin').value.trim(), invalid=login&&!rules.viewerLogin(login);
+  message('ownerError',invalid?'Enter just your GitHub username, with or without @.':'',true);
+  if(mode!=='home')render();
+};
+$('swoc').onchange=()=>{if(mode!=='home')render();};
 $('resetProfile').onclick=()=>applyProfile(true);
 $('resetFilters').onclick=()=>{resetFilters();render();};
 $('toggleFilters').onclick=()=>{
@@ -2325,7 +2374,7 @@ function rememberCheck(item,decision) {
   }else if(state)repositoryStops.delete(id);
   rechecks.delete(item.key);decisions.set(item.key,decision);
 }
-function stateFor(item) {
+function publicState(item) {
   if(decisions.has(item.key))return decisions.get(item.key);
   const paused=repositoryStops.get(item.repo.toLowerCase());
   if(paused)return paused;
@@ -2334,6 +2383,12 @@ function stateFor(item) {
   if(!initialStates.has(item.evidence))initialStates.set(item.evidence,rules.assess(item));
   const initial=initialStates.get(item.evidence);
   return initial.stop?initial:rechecks.get(item.key)||initial;
+}
+function stateFor(item){
+  return rules.forViewer(publicState(item),$('myLogin').value);
+}
+function programmeFor(item){
+  return item.sample||item.replay?'':core.swocStatus(item.labels,$('swoc').checked);
 }
 function tagsFor(item,d) {
   const tags=el('div','tags');
@@ -2363,6 +2418,12 @@ function card(x,group=false) {
   const age=x.age===null?'':x.age===0?'Updated today':'Updated '+x.age+'d ago';
   n.append(el('div','eyebrow',[name, !offline&&age, !x.assignees.length&&x.state!=='closed'&&'Unassigned'].filter(Boolean).join(' · ')),
     el('h3','',x.title),tagsFor(x,d));
+  const programme=programmeFor(x);
+  if(programme)n.append(el('p','sub',programme));
+  if(x.tieCount){
+    const updated=x.updated?new Date(x.updated).toISOString().slice(0,16).replace('T',' ')+' UTC':'no update date';
+    n.append(el('p','sub','Tied with '+x.tieCount+' on fit · '+updated+' · '+x.comments+(x.comments===1?' comment':' comments')));
+  }
   if(x.changed)n.append(el('p','error',x.changed));
   if(d.code!=='preview' && d.code!=='practice'){
     n.append(el('p','',d.reason));
@@ -2442,7 +2503,7 @@ function render(){
   dependencyHints=window.ScoutDependencies.scan(issues);
   for(const [key,hints] of dependencyHints){
     const d=decisions.get(key);
-    if(d && !d.stop && hints.some(h=>!d.examined?.includes(h.number)))retireCheck(key);
+    if(d && (!d.stop||d.owners) && hints.some(h=>!d.examined?.includes(h.number)))retireCheck(key);
   }
   const all=core.filterIssues(issues,options({exact:false}));
   visible=exact?all.filter(i=>i.exactMatch || ($('unknown').checked && i.level==='unknown' && i.categoryMatch)):all;
@@ -2451,7 +2512,18 @@ function render(){
   const notice=[listNotice,hiddenCheck?.text].filter(Boolean).join(' ');
   if($('notice').textContent!==notice)message('notice',notice);
   // Keep an explicit blocker below viable suggestions. It remains inspectable.
-  if($('sort').value==='fit')visible.sort((a,b)=>Number(stateFor(a).stop)-Number(stateFor(b).stop));
+  if($('sort').value==='fit'){
+    // Resolve a warning once per card, not on every comparison. Profile matches
+    // are fresh copies, so tie counts cannot survive a filter change.
+    const stops=new Map(), counts=new Map();
+    const group=x=>(mode==='compare'||mode==='discover'?x.repo:'')+'#'+x.score;
+    for(const x of visible){
+      stops.set(x.key,Number(stateFor(x).stop));
+      counts.set(group(x),(counts.get(group(x))||0)+1);
+    }
+    visible.sort((a,b)=>stops.get(a.key)-stops.get(b.key));
+    for(const x of visible)x.tieCount=counts.get(group(x))-1;
+  }
   const left=issues.filter(x=>x.state==='open'&&!x.assignees.length).length;
   const info=[issues.length+(specificIssues()?' loaded':issues.length===1?' open issue':' open issues'),left+' unassigned',issues.filter(i=>i.starter||i.help).length+' starter / help'];
   if(!demo && !specificIssues())info.push(examined+(examined===1?' item examined':' items examined'));
@@ -2476,7 +2548,8 @@ function render(){
   $('results').textContent=busy?'Checking GitHub…':exact?'Profile matches · '+visible.length+' of '+all.length:visible.length+' of '+issues.length+(issues.length===1?' issue':' issues');
   const hint=exact?'Matching '+profileLabel()+(profile.skills.length>1?' · any one listed skill':'')+
       ($('unknown').checked?' · unknown difficulty included':''):active?($('sort').value==='recent'?'Sorted by update date. Showing fit for ':'Ranking by ')+profileLabel()+'. Choose Matching only to hide mismatches.':'';
-  message('filterHint',hint);
+  const tieHint=visible.some(x=>x.tieCount)?'Equal fit? Issues on hold appear last. Otherwise the latest update comes first, then the higher issue number.':'';
+  message('filterHint',[hint,tieHint].filter(Boolean).join(' '));
   const root=$('issues');root.replaceChildren();
   if(!visible.length){
     if(busy)root.append(el('p','empty','Loading public issues…'));
@@ -2524,7 +2597,7 @@ function pendingAlertIndex(key){
   return watchRequest?.batch.findIndex(x=>x.key===key)??-1;
 }
 function alternative(item) {
-  const next=visible.find(x=>x.key!==item.key && pendingAlertIndex(x.key)<0 && !stateFor(x).stop && x.state==='open');
+  const next=visible.find(x=>x.key!==item.key && !x.assignees.length && pendingAlertIndex(x.key)<0 && !stateFor(x).stop && x.state==='open');
   return next ? button('Check another · '+(next.repo===item.repo?'':next.repo+' ')+'#'+next.number,()=>inspect(next)) :
     button('Find another project',()=>openModal('discover','Find a project'));
 }
@@ -2567,7 +2640,7 @@ async function inspect(item, force=false,loading) {
       updateAlerts('Watching '+watching.size+' of '+watchLimit+'.');
     }
     const why=latest.state==='closed' && !specificIssues()?'This issue is outside the open issue list.':'This issue is outside your current filters.';
-    hiddenCheck={key:latest.key,text:latest.repo+' #'+latest.number+' · '+decision.label+'. '+why};
+    hiddenCheck={key:latest.key,text:latest.repo+' #'+latest.number+' · '+why};
     render();
     showPlan(core.profileFit(latest,profile),decision);
   }catch(err){
@@ -2627,11 +2700,15 @@ function sourcePanel(x,addSources,overlap){
 }
 function showPlan(x,d) {
   const plan=$('plan'), demo=x.sample||x.replay;
+  d=rules.forViewer(d,$('myLogin').value);
+  const programme=programmeFor(x);
+  if(programme)d={...d,programme,links:[...d.links,{name:'SWoC PR validator',url:'https://www.swoc.in/tools'}]};
   plan.replaceChildren(el('h3','',x.title),tagsFor(x,d));
   if(x.replay)plan.append(el('p','sub','Snapshot from 30 Dec 2026. Follow the source links for current status.'));
   if(!demo)plan.append(el('p','sub','Checked '+new Date(d.checked).toLocaleString()+' · '+x.comments+(x.comments===1?' comment':' comments')));
   const note=el('div','callout '+d.tone);note.append(el('strong','',d.reason),el('p','',d.next));
   plan.append(note);
+  if(programme)plan.append(el('p','sub',programme+'. Issue labels alone cannot confirm points.'));
   if(d.problems.length)plan.append(el('p','warning',d.problems.join(' ')));
   const evidence=el('div','actions');
   for(const l of d.links)evidence.append(link(l.name,l.url));
@@ -2646,7 +2723,7 @@ function showPlan(x,d) {
       });
       actions.append(saveBtn);
     }
-    actions.append(alternative(x));
+    if(!d.own)actions.append(alternative(x));
   }
   plan.append(actions);
   const checklist=core.checklist(x,x.repo,d),details=el('details');

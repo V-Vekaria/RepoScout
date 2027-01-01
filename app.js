@@ -146,7 +146,10 @@ function applyProfile(reset=false) {
   profile=reset ? core.normalizeProfile() : core.normalizeProfile({
     experience:$('experience').value,interest:$('interest').value,skills:$('skills').value
   });
-  if(reset){setProfileFields();clearSuggestions(true);}
+  if(reset){
+    setProfileFields();clearSuggestions(true);
+    $('myLogin').value='';$('swoc').checked=false;message('ownerError','');
+  }
   const tooMany=$('skills').value.split(',').filter(s=>s.trim()).length>12 || $('skills').value.split(',').some(s=>s.trim().length>50);
   $('profileHint').textContent=tooMany?'Using up to 12 skills, each at most 50 characters.':'';
   save(PROFILE,core.hasProfile(profile)?profile:null);updateSkillChoices();
@@ -220,6 +223,12 @@ $('compare').onclick=()=>openModal('compare','Compare repos');
 $('experience').onchange=$('interest').onchange=()=>applyProfile();
 $('skills').oninput=()=>{clearTimeout(typing);typing=setTimeout(()=>applyProfile(),220);};
 $('skills').onchange=()=>applyProfile();
+$('myLogin').oninput=$('myLogin').onchange=()=>{
+  const login=$('myLogin').value.trim(), invalid=login&&!rules.viewerLogin(login);
+  message('ownerError',invalid?'Enter just your GitHub username, with or without @.':'',true);
+  if(mode!=='home')render();
+};
+$('swoc').onchange=()=>{if(mode!=='home')render();};
 $('resetProfile').onclick=()=>applyProfile(true);
 $('resetFilters').onclick=()=>{resetFilters();render();};
 $('toggleFilters').onclick=()=>{
@@ -634,7 +643,7 @@ function rememberCheck(item,decision) {
   }else if(state)repositoryStops.delete(id);
   rechecks.delete(item.key);decisions.set(item.key,decision);
 }
-function stateFor(item) {
+function publicState(item) {
   if(decisions.has(item.key))return decisions.get(item.key);
   const paused=repositoryStops.get(item.repo.toLowerCase());
   if(paused)return paused;
@@ -643,6 +652,12 @@ function stateFor(item) {
   if(!initialStates.has(item.evidence))initialStates.set(item.evidence,rules.assess(item));
   const initial=initialStates.get(item.evidence);
   return initial.stop?initial:rechecks.get(item.key)||initial;
+}
+function stateFor(item){
+  return rules.forViewer(publicState(item),$('myLogin').value);
+}
+function programmeFor(item){
+  return item.sample||item.replay?'':core.swocStatus(item.labels,$('swoc').checked);
 }
 function tagsFor(item,d) {
   const tags=el('div','tags');
@@ -672,6 +687,12 @@ function card(x,group=false) {
   const age=x.age===null?'':x.age===0?'Updated today':'Updated '+x.age+'d ago';
   n.append(el('div','eyebrow',[name, !offline&&age, !x.assignees.length&&x.state!=='closed'&&'Unassigned'].filter(Boolean).join(' · ')),
     el('h3','',x.title),tagsFor(x,d));
+  const programme=programmeFor(x);
+  if(programme)n.append(el('p','sub',programme));
+  if(x.tieCount){
+    const updated=x.updated?new Date(x.updated).toISOString().slice(0,16).replace('T',' ')+' UTC':'no update date';
+    n.append(el('p','sub','Tied with '+x.tieCount+' on fit · '+updated+' · '+x.comments+(x.comments===1?' comment':' comments')));
+  }
   if(x.changed)n.append(el('p','error',x.changed));
   if(d.code!=='preview' && d.code!=='practice'){
     n.append(el('p','',d.reason));
@@ -751,7 +772,7 @@ function render(){
   dependencyHints=window.ScoutDependencies.scan(issues);
   for(const [key,hints] of dependencyHints){
     const d=decisions.get(key);
-    if(d && !d.stop && hints.some(h=>!d.examined?.includes(h.number)))retireCheck(key);
+    if(d && (!d.stop||d.owners) && hints.some(h=>!d.examined?.includes(h.number)))retireCheck(key);
   }
   const all=core.filterIssues(issues,options({exact:false}));
   visible=exact?all.filter(i=>i.exactMatch || ($('unknown').checked && i.level==='unknown' && i.categoryMatch)):all;
@@ -760,7 +781,18 @@ function render(){
   const notice=[listNotice,hiddenCheck?.text].filter(Boolean).join(' ');
   if($('notice').textContent!==notice)message('notice',notice);
   // Keep an explicit blocker below viable suggestions. It remains inspectable.
-  if($('sort').value==='fit')visible.sort((a,b)=>Number(stateFor(a).stop)-Number(stateFor(b).stop));
+  if($('sort').value==='fit'){
+    // Resolve a warning once per card, not on every comparison. Profile matches
+    // are fresh copies, so tie counts cannot survive a filter change.
+    const stops=new Map(), counts=new Map();
+    const group=x=>(mode==='compare'||mode==='discover'?x.repo:'')+'#'+x.score;
+    for(const x of visible){
+      stops.set(x.key,Number(stateFor(x).stop));
+      counts.set(group(x),(counts.get(group(x))||0)+1);
+    }
+    visible.sort((a,b)=>stops.get(a.key)-stops.get(b.key));
+    for(const x of visible)x.tieCount=counts.get(group(x))-1;
+  }
   const left=issues.filter(x=>x.state==='open'&&!x.assignees.length).length;
   const info=[issues.length+(specificIssues()?' loaded':issues.length===1?' open issue':' open issues'),left+' unassigned',issues.filter(i=>i.starter||i.help).length+' starter / help'];
   if(!demo && !specificIssues())info.push(examined+(examined===1?' item examined':' items examined'));
@@ -785,7 +817,8 @@ function render(){
   $('results').textContent=busy?'Checking GitHub…':exact?'Profile matches · '+visible.length+' of '+all.length:visible.length+' of '+issues.length+(issues.length===1?' issue':' issues');
   const hint=exact?'Matching '+profileLabel()+(profile.skills.length>1?' · any one listed skill':'')+
       ($('unknown').checked?' · unknown difficulty included':''):active?($('sort').value==='recent'?'Sorted by update date. Showing fit for ':'Ranking by ')+profileLabel()+'. Choose Matching only to hide mismatches.':'';
-  message('filterHint',hint);
+  const tieHint=visible.some(x=>x.tieCount)?'Equal fit? Issues on hold appear last. Otherwise the latest update comes first, then the higher issue number.':'';
+  message('filterHint',[hint,tieHint].filter(Boolean).join(' '));
   const root=$('issues');root.replaceChildren();
   if(!visible.length){
     if(busy)root.append(el('p','empty','Loading public issues…'));
@@ -833,7 +866,7 @@ function pendingAlertIndex(key){
   return watchRequest?.batch.findIndex(x=>x.key===key)??-1;
 }
 function alternative(item) {
-  const next=visible.find(x=>x.key!==item.key && pendingAlertIndex(x.key)<0 && !stateFor(x).stop && x.state==='open');
+  const next=visible.find(x=>x.key!==item.key && !x.assignees.length && pendingAlertIndex(x.key)<0 && !stateFor(x).stop && x.state==='open');
   return next ? button('Check another · '+(next.repo===item.repo?'':next.repo+' ')+'#'+next.number,()=>inspect(next)) :
     button('Find another project',()=>openModal('discover','Find a project'));
 }
@@ -876,7 +909,7 @@ async function inspect(item, force=false,loading) {
       updateAlerts('Watching '+watching.size+' of '+watchLimit+'.');
     }
     const why=latest.state==='closed' && !specificIssues()?'This issue is outside the open issue list.':'This issue is outside your current filters.';
-    hiddenCheck={key:latest.key,text:latest.repo+' #'+latest.number+' · '+decision.label+'. '+why};
+    hiddenCheck={key:latest.key,text:latest.repo+' #'+latest.number+' · '+why};
     render();
     showPlan(core.profileFit(latest,profile),decision);
   }catch(err){
@@ -936,11 +969,15 @@ function sourcePanel(x,addSources,overlap){
 }
 function showPlan(x,d) {
   const plan=$('plan'), demo=x.sample||x.replay;
+  d=rules.forViewer(d,$('myLogin').value);
+  const programme=programmeFor(x);
+  if(programme)d={...d,programme,links:[...d.links,{name:'SWoC PR validator',url:'https://www.swoc.in/tools'}]};
   plan.replaceChildren(el('h3','',x.title),tagsFor(x,d));
   if(x.replay)plan.append(el('p','sub','Snapshot from 30 Dec 2026. Follow the source links for current status.'));
   if(!demo)plan.append(el('p','sub','Checked '+new Date(d.checked).toLocaleString()+' · '+x.comments+(x.comments===1?' comment':' comments')));
   const note=el('div','callout '+d.tone);note.append(el('strong','',d.reason),el('p','',d.next));
   plan.append(note);
+  if(programme)plan.append(el('p','sub',programme+'. Issue labels alone cannot confirm points.'));
   if(d.problems.length)plan.append(el('p','warning',d.problems.join(' ')));
   const evidence=el('div','actions');
   for(const l of d.links)evidence.append(link(l.name,l.url));
@@ -955,7 +992,7 @@ function showPlan(x,d) {
       });
       actions.append(saveBtn);
     }
-    actions.append(alternative(x));
+    if(!d.own)actions.append(alternative(x));
   }
   plan.append(actions);
   const checklist=core.checklist(x,x.repo,d),details=el('details');

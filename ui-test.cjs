@@ -676,3 +676,61 @@ test('a delayed list exposes hidden prerequisites before offering a plan or alte
   assert.equal(e.issues.children[0].flat.find(n=>n.dataset.issueKey).dataset.issueKey,'a/b#2');
   await e.issues.button(/Check issue/).click();assert.doesNotMatch(e.plan.text,/Check another/);
 });
+
+function assignmentView(patch={},events=[],store=new Map()){
+  const item=raw(5,{assignees:[{login:'octo'}],labels:['SWoC27','Easy'],...patch});
+  return setup(url=>{
+    if(url.endsWith('/repos/a/b'))return repoReply();
+    if(url.includes('/community'))return reply({files:{contributing:{html_url:'https://github.com/a/b/blob/main/CONTRIBUTING.md'}}});
+    if(url.includes('/contents/'))return reply({type:'file',sha:'b'.repeat(40),path:'CONTRIBUTING.md',html_url:'https://github.com/a/b/blob/main/CONTRIBUTING.md',
+      encoding:'base64',content:Buffer.from('Comment /claim on the issue.').toString('base64')});
+    if(url.includes('/timeline'))return reply(events);
+    if(url.endsWith('/5'))return reply(item);
+    return reply([item]);
+  },store);
+}
+test('an optional self-assignment handle stays local and updates a cached report both ways',async()=>{
+  const e=assignmentView({},[{event:'commented',body:'/claim',user:{login:'Octo'}}]);
+  await e.submit('a/b#5');await tick();assert.match(e.plan.text,/Assigned to @octo/);
+  e.close.click();e.unassigned.checked=false;e.unassigned.onchange();
+  const count=e.requests.length;
+  e.set('myLogin','@Octo');assert.match(e.issues.text,/Assigned to you/);
+  await e.issues.button(/Review check/).click();await e.plan.button(/Copy Markdown/).click();
+  assert.match(e.copied,/Continue/);assert.match(e.copied,/SWoC27/);
+  assert.doesNotMatch(e.copied,/Choose another|Suggested comment|After approval|request assignment|\/claim/);
+  assert.equal(e.requests.length,count);assert(!JSON.stringify([...e.store]).includes('octo'));
+  e.close.click();e.set('myLogin','someone-else');assert.doesNotMatch(e.issues.text,/Assigned to you/);
+  e.set('myLogin','octo');e.resetProfile.click();assert.equal(e.myLogin.value,'');
+  assert.doesNotMatch(e.issues.text,/Assigned to you/);assert(!e.requests.some(url=>url.includes('octo')));
+});
+test('self-assignment cannot clear a blocker or another person’s claim',async()=>{
+  for(const [patch,events,reason] of [[{labels:['blocked']},[],/On hold/],[{locked:true},[],/Locked/],
+    [{},[{event:'commented',body:'/claim',user:{login:'other'}}],/Possible claim/],
+    [{body:'Depends on #4'},[],/Verify on GitHub/]]){
+    const e=assignmentView(patch,events);e.set('myLogin','octo');
+    await e.submit('a/b#5');await tick();
+    assert.match(e.plan.text,reason);assert.match(e.plan.text,/Assigned to you/);
+    assert.doesNotMatch(e.plan.text,/Continue your|Suggested comment|After approval|Download checklist/);
+  }
+});
+test('guide commands are visible and copied only when appropriate, with a source line',async()=>{
+  const e=assignmentView({assignees:[]});
+  await e.submit('a/b#5');await tick();
+  assert.match(e.plan.text,/comment \/claim/i);assert(e.plan.flat.some(n=>n.href?.endsWith('CONTRIBUTING.md#L1')));
+  await e.plan.button(/Copy Markdown/).click();
+  assert.match(e.copied,/comment \/claim/i);assert.doesNotMatch(e.copied,/Suggested comment/);
+});
+test('explain equal fit inside the visible list and flag missing programme labels on request',async()=>{
+  const tasks=Array.from({length:6},(_,i)=>raw(i+1,{title:'Python reader '+i,body:'Fix reader. '.repeat(10),
+    updated_at:new Date(Date.now()-i*60000).toISOString(),labels:['Easy',...(i===1?['SWoC27']:[])],comments:i}));
+  const e=setup(()=>reply(tasks));await e.submit('a/b');
+  e.set('experience','beginner');e.set('skills','Python');
+  const top=e.issues.children[0].text;
+  assert.match(top,/Fit 15/);assert.match(top,/Tied with 5/);assert.match(top,/update/i);
+  assert.doesNotMatch(top,/SWoC27/);assert.match(e.issues.children[1].text,/verify.*PR/i);
+  e.swoc.checked=true;e.swoc.onchange();
+  assert.match(e.issues.children[0].text,/Missing SWoC27/);assert.equal(e.requests.length,1);
+  e.set('sort','recent');assert.doesNotMatch(e.issues.text,/Tied with/);
+  e.set('sort','fit');e.starter.checked=true;e.starter.onchange();assert.match(e.issues.text,/Tied with 5/);
+  e.resetProfile.click();assert(!e.swoc.checked);
+});

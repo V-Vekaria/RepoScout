@@ -763,3 +763,26 @@ test('the guide reader stays on a recognised path in the current repo and cannot
   }
   assert.equal(rules.assess(issue(),{...full,guide:{...guide,sha:'changed',hint:{command:'/claim'}}}).code,'partial');
 });
+
+test('SWoC label pairs distinguish absent and conflicting labels without predicting points',()=>{
+  assert.equal(core.swocStatus(['Easy']),'');
+  assert.match(core.swocStatus(['not-SWoC27','Medium'],true),/Missing SWoC27/);
+  assert.match(core.swocStatus(['SWoC27','priority: high']),/Missing difficulty/);
+  assert.match(core.swocStatus(['SWoC27','Easy','Hard']),/Conflicting/);
+  for(const level of ['easy','Medium','HARD']){
+    const text=core.swocStatus(['swoc27',level]);assert.match(text,/verify.*PR/i);
+    assert.doesNotMatch(text,/will score|earns|eligible/i);
+  }
+});
+test('recognising your assignment requires an exact valid login and keeps shared restrictions',()=>{
+  const x=issue({assignees:[{login:'my-handle'}]});
+  const assigned=rules.assess(x,full);
+  for(const name of ['','@my','my-handle2','@@my-handle','bad/my-handle','my-handle/']){
+    assert.equal(rules.forViewer(assigned,name).code,'assigned');
+  }
+  assert.equal(rules.forViewer(assigned,'@My-Handle').code,'mine');
+  const pending=rules.forViewer(rules.assess(x),'my-handle');
+  assert(pending.stop);assert.doesNotMatch(pending.next,/Continue/);
+  const changed=rules.forViewer(rules.assess(x,{...full,guide:{sha:'changed'}}),'my-handle');
+  assert(changed.stop&&!changed.draft);assert.match(changed.label,/Verify/);
+});

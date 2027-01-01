@@ -123,6 +123,17 @@ function normalizeProfile(raw = {}) {
 function hasProfile(p) {
   return p.experience !== 'any' || p.interest !== 'any' || !!p.skills.length;
 }
+// The issue cannot establish whether a future PR will count towards the programme.
+function swocStatus(labels,requested=false){
+  const names=new Set(labels.map(label=>label.trim().toLowerCase()));
+  const tagged=names.has('swoc27');
+  if(!tagged&&!requested)return '';
+  const levels=['Easy','Medium','Hard'].filter(level=>names.has(level.toLowerCase()));
+  if(!tagged)return 'Missing SWoC27'+(!levels.length?' and difficulty labels':levels.length>1?' · conflicting difficulties':' label');
+  if(!levels.length)return 'SWoC27 · Missing difficulty (Easy, Medium or Hard)';
+  if(levels.length>1)return 'SWoC27 · Conflicting difficulty labels';
+  return 'SWoC27 + '+levels[0]+' on issue · verify PR labels and eligibility separately';
+}
 function issueLevel(issue) {
   const labels = issue.labels.map(fold).filter(s => !/\b(priority|impact|severity|size|risk)\b/.test(s));
   if (labels.some(s=>/\b(advanced|expert|hard|difficult)\b/.test(s))) return 'advanced';
@@ -266,6 +277,7 @@ function checklist(issue, repo, decision) {
   else lines.push('https://github.com/'+repo+'/issues/'+issue.number,'');
   if (decision) {
     lines.push('## '+decision.label,decision.reason,decision.next,'');
+    if(decision.programme)lines.push(decision.programme,'');
     for (const problem of decision.problems || []) lines.push('- '+quote(problem));
     for (const link of decision.links || []) lines.push('- '+quote(link.name)+' — '+link.url);
     if (decision.checked) lines.push('','Checked '+new Date(decision.checked).toISOString()+'. Recheck on GitHub before acting.');
@@ -273,10 +285,10 @@ function checklist(issue, repo, decision) {
   }
   if (issue.profileReasons?.length) lines.push('## Profile match',...issue.profileReasons.map(x=>'- '+quote(x)),'');
   for (const hit of issue.proofs || []) lines.push('> '+quote(hit.source)+' — '+quote(hit.text),'');
-  if (decision?.stop) return lines.concat('Pause here. Review the evidence or choose another issue.').join('\n');
-  const step=decision?.rule?.workflow||decision?.code==='command' ? decision.next :
+  if (decision?.stop) return lines.concat('Pause here. Review the evidence before taking further action.').join('\n');
+  const step=decision?.rule?.workflow||decision?.code==='command'||decision?.code==='mine' ? decision.next :
     'Confirm with maintainers that the issue is available and clarify the scope.';
-  const ready=decision?.code==='direct'||decision?.code==='comment';
+  const ready=['direct','comment','mine'].includes(decision?.code);
   lines.push('## Before starting','- [ ] Read the README and contribution guide.',
     '- [ ] Check the latest discussion and related pull requests.', '- [ ] '+step, '',
     ready?'## Implementation':'## After approval', '- [ ] Reproduce the problem or document the requested change.');
@@ -288,6 +300,6 @@ function checklist(issue, repo, decision) {
   return lines.join('\n');
 }
 
-const api={parseTarget,parseRepo,repoList,issueList,shortlistLimit,normalize,filterIssues,normalizeProfile,hasProfile,profileFit,issueLevel,checklist,skillKey,issueChanges};
+const api={parseTarget,parseRepo,repoList,issueList,shortlistLimit,normalize,filterIssues,normalizeProfile,hasProfile,profileFit,issueLevel,checklist,skillKey,issueChanges,swocStatus};
 if(typeof module!=='undefined') module.exports=api; else root.RepoScout=api;
 })(typeof window!=='undefined'?window:globalThis);

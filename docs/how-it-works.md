@@ -28,6 +28,7 @@ flowchart TD
 | --- | --- |
 | [core.js](../core.js) | Parse URLs, normalise issues, extract evidence, match preferences, build Markdown. |
 | [readiness.js](../readiness.js) | Interpret assignment, policy, PRs, claims and explicit restrictions independently of rank. |
+| [dependencies.js](../dependencies.js) | Compare loaded issues, then verify likely prerequisites on a live check. |
 | [github.js](../github.js) | Read public data, handle timeouts and rate limits, check for missing pages and cache guides and repository status. |
 | [sources.js](../sources.js) | Resolve issue mentions to checked repository paths and link to guide sections at a specific commit. |
 | [app.js](../app.js) | Manage the screen, filters, local storage, demos, clipboard, downloads and cancellation. |
@@ -59,6 +60,12 @@ By default, search hides assigned issues and ones marked blocked or in progress.
 
 **Unassigned only** keeps open issues without an assignee. Text search covers title, description, labels, number and repository name. Eligibility filters run before scoring. With Best fit, visible candidates with a known stop condition move below the other candidates. Recently updated ignores points for ordering.
 
+A tie count compares issues that passed the current filters. In discovery and comparison views it counts issues within each project, including collapsed results. Within each group, equal scores with the same stop status use the latest update first, then higher issue number. Comment counts help you compare the discussions without changing fit.
+
+**My GitHub username** is separate from the optional language lookup. Matching ignores case and accepts a leading @. The input stays in this page until reset or reload. It never enters requests, shared URLs or browser storage. A match tailors the next step, without proving identity or granting permission. A failed check, another person's request, a PR, a restriction or a prerequisite can still put your work on hold.
+
+**Check SWoC 2027 labels** compares the issue labels with SWoC27 and one of Easy, Medium or Hard. Issues tagged SWoC27 show this automatically. The switch also flags missing labels on other issues. The app cannot determine scoring from an issue. The [official PR validator](https://www.swoc.in/tools) checks additional conditions such as the repository, PR labels and dates.
+
 | Signal | Points |
 | --- | ---: |
 | Starter-friendly label | +4 |
@@ -77,7 +84,11 @@ Explicit experience labels such as Medium take precedence over general starter l
 
 ## Checks and their limits
 
-A fresh check fetches the current issue, then reads the [timeline](https://docs.github.com/en/rest/issues/timeline), contribution guide and [repository metadata](https://docs.github.com/en/rest/repos/repos#get-a-repository) in parallel. This takes up to four requests, separate from loading the issue list. Browsing a list never requests metadata for every result. Reports can be reused for 30 seconds. Guide and status lookups can be reused for five minutes per project. **Recheck now** bypasses these caches.
+A fresh check fetches the current issue, then reads the [timeline](https://docs.github.com/en/rest/issues/timeline), contribution guide or community profile and [repository metadata](https://docs.github.com/en/rest/repos/repos#get-a-repository) in parallel. These four requests are separate from loading the issue list. A recognised guide, a GitHub dependency summary and potential prerequisites can add up to five more requests. Browsing a list never requests metadata for every result. Reports can be reused for 30 seconds. Guide and status lookups can be reused for five minutes per project. **Recheck now** bypasses these caches.
+
+When GitHub reports a blocker count, the checker reads the first page of [blocking issues](https://docs.github.com/en/rest/issues/issue-dependencies). It also checks up to three likely prerequisites in the same project. It recognises phrases such as “depends on #12” and compares qualified fields with proposed additions in the loaded sample. A shortened name such as `context.entries` for `ReadContext.entries` also requires a shared file reference. Assigned tasks count even if your filters hide them. Opening the report fetches each candidate again and checks that the issue is still open. An incomplete lookup puts the plan on hold. A closed issue alone cannot establish that code shipped.
+
+This comparison can miss work outside the loaded pages, indirect dependencies and unfamiliar phrasing. It can also link unrelated code using the same names. Check the source and ask a maintainer when unsure.
 
 [Archived repositories are read-only](https://docs.github.com/en/repositories/archiving-a-github-repository/archiving-repositories). The app offers a report when a repository is archived, disabled or has GitHub Issues switched off. It warns on other cards from the same project and skips those cards when suggesting another issue. A later verified change clears that warning. The repository link shows the last push date in UTC when available. A push can come from another branch or automation. The date never affects fit or permission to start.
 
@@ -99,7 +110,9 @@ An update such as “I can’t work on this until Friday” keeps the earlier cl
 
 Direct requests in the issue or from maintainers to leave a task unassigned take precedence. A `triage-needed` label also puts work on hold. An `automated-triage` label alone does not.
 
-For other projects, inspect the linked contribution guide manually. RepoScout does not know your identity, assignment quota or eligibility. Some PRs and claims have no visible reference in the issue timeline. A reference may cover only part of a task. Confirm scope with the maintainer.
+For other projects, the [community profile](https://docs.github.com/en/rest/metrics/community) can identify a standard contribution guide. RepoScout reads one same-repository file at the root, in docs or in .github. When a direct instruction says to comment `/claim` or `/assign`, the report links to that line and can flag a nearby numeric assignment limit. Review the full rule for restrictions. An ambiguous, missing or unreadable instruction falls back to manual review. Pinned project rules always take precedence. The app never posts the command.
+
+When a PR mentions the issue and someone has requested it, review the request and any linked maintainer reply first. A PR explicitly referencing this issue with closing keywords can take priority. Either way, inspect both sources. The timeline may omit relevant work.
 
 ## Organising a shortlist
 
