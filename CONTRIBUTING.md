@@ -20,4 +20,4 @@ python3 -m http.server 8000 --bind 127.0.0.1
 
 Keep credentials out of client code. Display GitHub text as text and never execute issue content. For project-specific rules, provide a permalink to the guide, tests for changed or missing rules and an example where the correct action is to wait.
 
-See the [code of conduct](CODE_OF_CONDUCT.md). The repository has no selected open-source licence. Please discuss any third-party material or redistribution requirements before proposing it.
+See the [code of conduct](CODE_OF_CONDUCT.md). By submitting a contribution, you agree to license your original contribution under the [MIT License](LICENSE). Only submit material you have the right to contribute under that licence. Please discuss any third-party material or redistribution requirements before proposing it.

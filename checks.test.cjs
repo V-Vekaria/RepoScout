@@ -628,3 +628,10 @@ test('Layer5 and RepoScout direct contributors to the required human decision',(
   assert.equal(scout.d.code,'proposal');assert.match(scout.md,/wait for maintainer confirmation/);
   assert.equal(projectCheck('V-Vekaria/RepoScout',{assignee:{login:'dev'}}).d.code,'assigned');
 });
+test('RepoScout policy hash matches the checked-in contribution guide',()=>{
+  const contents=require('node:fs').readFileSync(__dirname+'/CONTRIBUTING.md');
+  const digest=require('node:crypto').createHash('sha1')
+    .update(Buffer.from('blob '+contents.length+'\0')).update(contents).digest('hex');
+  assert.equal(rules.RULES['v-vekaria/reposcout'].sha,digest,
+    'Review the changed contribution guide and update the pinned policy hash');
+});
