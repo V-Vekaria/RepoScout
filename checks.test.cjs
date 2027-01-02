@@ -818,3 +818,40 @@ test('an open submission belongs to the matching assignee only, even after chang
     assert.doesNotMatch(mine.label,/Follow your|your PR’s scope/);
   }
 });
+
+test('closure candidates stay open but out of default recommendations until the label disappears',()=>{
+  for(const label of ['S-candidate-for-closing','Pending closure','status: pending close']){
+    const x=issue({labels:['E-easy',label]});
+    assert.equal(x.state,'open');
+    assert.equal(core.filterIssues([x]).length,0);
+    assert.equal(core.filterIssues([x],{hideBlocked:false}).length,1);
+    const d=rules.assess(x,{...full,events:[pr()]});
+    assert.equal(d.code,'closing');assert(d.stop && d.links.some(l=>l.url.endsWith('/pull/30')));
+    assert.equal(rules.assess({...x,state:'closed'}).code,'closed');
+  }
+  const cleared=issue({labels:['E-easy','closure documentation']});
+  assert.equal(core.filterIssues([cleared]).length,1);
+  assert.notEqual(rules.assess(cleared).code,'closing');
+});
+test('explicit fixes outrank incidental references even beyond the four-link limit',()=>{
+  const events=['See #25','Does not fix #25','Fixes other/project#25','Fixes #250','Fixes #25'].map((body,i)=>{
+    const event=pr();Object.assign(event.source.issue,{body,html_url:'https://github.com/'+known+'/pull/'+(40+i)});
+    return event;
+  });
+  const d=rules.assess(issue(),{...full,events});
+  assert.equal(d.code,'overlap');assert.match(d.reason,/PR #44/);
+  const links=d.links.filter(l=>l.url.includes('/pull/'));
+  assert.equal(links.length,4);assert.match(links[0].name,/Closing reference.*44/);
+  assert(links.slice(1).every(l=>l.name.includes('mention only')));
+});
+test('targeted search rejects foreign results and pull requests and preserves partial status',async()=>{
+  const hit={...raw,repository_url:'https://api.github.com/repos/a/b'};
+  const api=client(async url=>{
+    const q=new URL(url).searchParams.get('q');
+    assert.match(q,/repo:a\/b is:issue is:open no:assignee/);assert.match(q,/E-easy/);
+    return reply({items:[hit,{...hit,number:26,repository_url:'https://api.github.com/repos/x/y'},
+      {...hit,number:27,pull_request:{}}],total_count:120,incomplete_results:true});
+  });
+  const r=await api.starters('a/b');
+  assert.deepEqual(r.items.map(x=>x.key),['a/b#25']);assert(r.partial && r.next);
+});

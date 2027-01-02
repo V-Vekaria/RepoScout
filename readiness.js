@@ -227,7 +227,9 @@ function assess(x, data, hints=[], own=false) {
     const repo=dep.repo||x.repo;
     links.push({name:'Prerequisite to check · '+(repo===x.repo?'':repo)+'#'+dep.number,url:issueUrl({repo,number:dep.number})});
   }
-  const claimFirst=related.claims.length && !related.prs.some(pr=>closesIssue(pr,x));
+  const direct=new Set(related.prs.filter(pr=>closesIssue(pr,x)));
+  related.prs.sort((a,b)=>Number(direct.has(b))-Number(direct.has(a)));
+  const claimFirst=related.claims.length && !direct.size;
   const comments=[];
   for(const e of [related.restriction,...related.claims.slice(0,2)]){
     if(e?.html_url?.toLowerCase().startsWith(issueUrl(x).toLowerCase()+'#issuecomment-'))
@@ -244,7 +246,7 @@ function assess(x, data, hints=[], own=false) {
   if(claimFirst)links.push(...comments);
   for (const pr of related.prs.slice(0,4)) {
     const title=String(pr.title||'').replace(/\s+/g,' ').trim().slice(0,120);
-    links.push({name:'Related PR #'+pr.html_url.split('/').pop()+(title?' · '+title:''),url:pr.html_url});
+    links.push({name:(direct.has(pr)?'Closing reference · PR #':'Related PR #')+pr.html_url.split('/').pop()+(title?' · '+title:'')+(!direct.has(pr)&&direct.size?' · mention only':''),url:pr.html_url});
   }
   if(!claimFirst)links.push(...comments);
   const problems = [...new Set(data?.problems || [])];
@@ -264,6 +266,10 @@ function assess(x, data, hints=[], own=false) {
     first?.native ? 'GitHub lists '+ref+' as an open blocker.' :
     first ? 'The issue names '+ref+' as a prerequisite.' :
     x.blockedBy ? 'GitHub reports an open dependency.' : '';
+  if (x.closing)
+    return report('closing','Proposed for closure','A project label marks this open issue for possible closure.'+
+      (owners.length?' Assigned to '+x.assignees.map(a=>'@'+a).join(', ')+'.':'')+(dependency?' '+dependency:''),
+      'Check the latest discussion and confirm that work is still needed before starting.','bad');
   if (owners.length&&!own) {
     const normal=report('assigned','Assigned','Assigned to '+x.assignees.map(a=>'@'+a).join(', ')+'.'+(dependency?' '+dependency:''),
       'If this is you, enter your username in My profile and recheck. Otherwise review the discussion or choose another issue.','bad');
@@ -293,6 +299,11 @@ function assess(x, data, hints=[], own=false) {
       'Review the claim and replies first. Then compare the PR scope before taking any work.');
   if (related.prs.length){
     const overlap=report('overlap','Check for overlap','GitHub links an open or merged pull request to this issue. A mention alone does not confirm that the PR addresses the task.','Compare the PR title, description and changed files with the requested work. Check the project guide before taking another step.');
+    if(direct.size){
+      const lead=related.prs[0];
+      overlap.reason='PR #'+lead.html_url.split('/').pop()+' explicitly references this issue with a closing keyword. The issue is still open.';
+      overlap.next='Check the linked fix and remaining scope before starting work. A closing reference does not guarantee completion.';
+    }
     // The reporter may be a co-assignee. Compare the author to each viewer
     // when rendering, never to the first account that opened a cached report.
     const [pr]=related.prs;
