@@ -16,6 +16,7 @@ function number(n) {
   return n;
 }
 function client(request = root.fetch.bind(root)) {
+  const aliases = new Map();
   const guides = new Map(), repositories = new Map();
   async function get(path, signal) {
     const timer = AbortSignal.timeout(18000);
@@ -65,20 +66,29 @@ function client(request = root.fetch.bind(root)) {
   }
   async function list(repo, page=1, signal) {
     const r = await get('/repos/'+safeRepo(repo)+'/issues?state=open&sort=updated&direction=desc&per_page='+pageSize+'&page='+number(page),signal);
+    // GitHub follows repository moves for REST lists, but not for search qualifiers.
+    const names=new Set(r.data.map(row=>row?.repository_url?.match(/^https:\/\/api\.github\.com\/repos\/([\w.-]+\/[\w.-]+)$/i)?.[1]));
+    const current=names.size===1 && [...names][0];
+    if(current && !signal?.aborted){
+      aliases.set(repo.toLowerCase(),safeRepo(current));
+      repo=current;
+    }
     return {items:core.normalize(r.data, Date.now(), repo), total:r.data.length,
       next:r.link ? r.link.includes('rel="next"') : r.data.length===pageSize};
   }
-  async function discover(language='', page=1, signal) {
+  async function discover(language='', page=1, signal, project='') {
     const lang=language.trim();
     if (lang && !/^[\w.+#-]{1,40}$/.test(lang)) throw Error('Enter a single programming language.');
-    const search = 'is:issue is:open archived:false no:assignee -linked:pr label:"good first issue","help wanted","good-first-issue","beginner","contribution welcome","ready-for-contribution","up for grabs"'+
+    const search = project ?
+      'repo:'+safeRepo(project)+' is:issue is:open no:assignee label:"good first issue","good-first-issue","help wanted","beginner","easy","E-easy","up for grabs","ready-for-contribution"' :
+      'is:issue is:open archived:false no:assignee -linked:pr label:"good first issue","help wanted","good-first-issue","beginner","contribution welcome","ready-for-contribution","up for grabs"'+
       (lang?' language:'+lang:'');
     const {data} = await get('/search/issues?q='+encodeURIComponent(search)+'&sort=updated&order=desc&per_page='+pageSize+'&page='+number(page),signal);
     if (!Array.isArray(data.items)) throw Error('Incomplete GitHub search response.');
     const now=Date.now(), items=[];
     for (const raw of data.items) {
       const repo = raw.repository_url?.match(/^https:\/\/api\.github\.com\/repos\/([\w.-]+\/[\w.-]+)$/i)?.[1];
-      if (!repo) continue;
+      if (!repo || (project && repo.toLowerCase()!==project.toLowerCase())) continue;
       items.push(...core.normalize([raw],now,safeRepo(repo)));
     }
     if (data.items.length && !items.length) throw Error('No usable issue records were returned. Try another search.');
@@ -144,11 +154,30 @@ function client(request = root.fetch.bind(root)) {
     repositories.set(id,status);
     return status;
   }
+  async function discussion(repo,n,signal){
+    const data=[];
+    const path='/repos/'+repo+'/issues/'+n+'/timeline?per_page=100';
+    // Construct page paths locally. Preserve earlier evidence if a later request fails.
+    for(let page=1;page<=5;page++){
+      let result;
+      try{
+        result=await get(path+(page===1?'':'&page='+page),signal);
+      }catch(error){
+        if(page===1 || signal?.aborted)throw error;
+        return {data,problem:'Discussion interrupted. '+error.message};
+      }
+      if(!Array.isArray(result.data))return {data,problem:'Invalid discussion page.'};
+      data.push(...result.data);
+      if(!result.link.includes('rel="next"') && (result.link || result.data.length<100))return {data};
+      if(!result.data.length)return {data,problem:'Missing discussion events.'};
+    }
+    return {data,problem:'Only the first 500 discussion events were checked. Review the rest on GitHub.'};
+  }
   async function check(repo,n,signal,force=false,peers=[]) {
     const item = await one(repo,n,signal);
     const info={events:[],guide:null,repository:null,problems:[]};
     const [thread,policy,status]=await Promise.allSettled([
-      get('/repos/'+repo+'/issues/'+n+'/timeline?per_page=100',signal),
+      discussion(repo,n,signal),
       guide(repo,signal,force),
       repository(repo,signal,force)
     ]);
@@ -159,7 +188,8 @@ function client(request = root.fetch.bind(root)) {
       const events=thread.value.data;
       info.events=events.filter(e=>typeof e?.event==='string' &&
         (e.event!=='commented' || (typeof e.body==='string' && typeof e.user?.login==='string' && e.user.login.trim())));
-      if (thread.value.link.includes('rel="next"') || events.length>=100 || info.events.length!==events.length ||
+      if(thread.value.problem)info.problems.push(thread.value.problem);
+      if (info.events.length!==events.length ||
           info.events.filter(e=>e.event==='commented').length<item.comments)
         info.problems.push('Only part of this discussion was available.');
     } else info.problems.push('Timeline unavailable. '+(thread.reason?.message||''));
@@ -179,7 +209,7 @@ function client(request = root.fetch.bind(root)) {
     info.checked=Date.now();
     return {item,decision:rules.assess(item,info)};
   }
-  return {one,list,check,discover,suggestSkills,sources:sources.sourceClient(get)};
+  return {one,list,check,discover,starters:(repo,signal)=>discover('',1,signal,aliases.get(safeRepo(repo).toLowerCase())||repo),suggestSkills,sources:sources.sourceClient(get)};
 }
 const api={client};
 if(typeof module!=='undefined') module.exports=api; else root.ScoutGitHub=api;

@@ -484,7 +484,8 @@ function normalize(raw, now = Date.now(), repo = '', includeClosed = false) {
     const progress = /^\s*\[wip\]/i.test(x.title || '') || label(/\b(in progress|in review|wip|claimed|work in progress|pr pending)\b/);
     const body = String(x.body || ''), title = String(x.title || 'Untitled');
     const dashboard = isTrackingDashboard(title,body);
-    const hold = !!x.locked || dashboard || names.includes('triage needed') ||
+    const closing = names.some(n=>/^(?:s |status[: ]+)?(?:candidate for closing|pending closure|pending close|proposed for closure)$/.test(n));
+    const hold = closing || !!x.locked || dashboard || names.includes('triage needed') ||
       label(/\b(blocked|duplicate|wontfix|won.t fix|needs? triage|awaiting triage|pending triage|invalid|on hold|needs? decision|not planned)\b/);
     const blocked = hold || progress;
     const docs = label(/\bdocs?\b|\bdocumentation\b/);
@@ -503,7 +504,7 @@ function normalize(raw, now = Date.now(), repo = '', includeClosed = false) {
       blockedBy:Number.isSafeInteger(x.issue_dependencies_summary?.blocked_by) && x.issue_dependencies_summary.blocked_by>0 ? x.issue_dependencies_summary.blocked_by : 0,
       title, labels, assignees, updated,
       hasMilestone:x.milestone===null ? false : Number.isSafeInteger(x.milestone?.number)&&x.milestone.number>0 ? true : null,
-      fetched:now, age, starter, help, progress, hold, blocked, dashboard, docs, score,
+      fetched:now, age, starter, help, progress, closing, hold, blocked, dashboard, docs, score,
       reasons, points, body, comments:Number(x.comments)||0, locked:!!x.locked, author:x.user?.login || '' };
     item.evidence = evidence(item);
     item.level = issueLevel(item);
@@ -1061,7 +1062,9 @@ function assess(x, data, hints=[], own=false) {
     const repo=dep.repo||x.repo;
     links.push({name:'Prerequisite to check · '+(repo===x.repo?'':repo)+'#'+dep.number,url:issueUrl({repo,number:dep.number})});
   }
-  const claimFirst=related.claims.length && !related.prs.some(pr=>closesIssue(pr,x));
+  const direct=new Set(related.prs.filter(pr=>closesIssue(pr,x)));
+  related.prs.sort((a,b)=>Number(direct.has(b))-Number(direct.has(a)));
+  const claimFirst=related.claims.length && !direct.size;
   const comments=[];
   for(const e of [related.restriction,...related.claims.slice(0,2)]){
     if(e?.html_url?.toLowerCase().startsWith(issueUrl(x).toLowerCase()+'#issuecomment-'))
@@ -1078,7 +1081,7 @@ function assess(x, data, hints=[], own=false) {
   if(claimFirst)links.push(...comments);
   for (const pr of related.prs.slice(0,4)) {
     const title=String(pr.title||'').replace(/\s+/g,' ').trim().slice(0,120);
-    links.push({name:'Related PR #'+pr.html_url.split('/').pop()+(title?' · '+title:''),url:pr.html_url});
+    links.push({name:(direct.has(pr)?'Closing reference · PR #':'Related PR #')+pr.html_url.split('/').pop()+(title?' · '+title:'')+(!direct.has(pr)&&direct.size?' · mention only':''),url:pr.html_url});
   }
   if(!claimFirst)links.push(...comments);
   const problems = [...new Set(data?.problems || [])];
@@ -1098,6 +1101,10 @@ function assess(x, data, hints=[], own=false) {
     first?.native ? 'GitHub lists '+ref+' as an open blocker.' :
     first ? 'The issue names '+ref+' as a prerequisite.' :
     x.blockedBy ? 'GitHub reports an open dependency.' : '';
+  if (x.closing)
+    return report('closing','Proposed for closure','A project label marks this open issue for possible closure.'+
+      (owners.length?' Assigned to '+x.assignees.map(a=>'@'+a).join(', ')+'.':'')+(dependency?' '+dependency:''),
+      'Check the latest discussion and confirm that work is still needed before starting.','bad');
   if (owners.length&&!own) {
     const normal=report('assigned','Assigned','Assigned to '+x.assignees.map(a=>'@'+a).join(', ')+'.'+(dependency?' '+dependency:''),
       'If this is you, enter your username in My profile and recheck. Otherwise review the discussion or choose another issue.','bad');
@@ -1127,6 +1134,11 @@ function assess(x, data, hints=[], own=false) {
       'Review the claim and replies first. Then compare the PR scope before taking any work.');
   if (related.prs.length){
     const overlap=report('overlap','Check for overlap','GitHub links an open or merged pull request to this issue. A mention alone does not confirm that the PR addresses the task.','Compare the PR title, description and changed files with the requested work. Check the project guide before taking another step.');
+    if(direct.size){
+      const lead=related.prs[0];
+      overlap.reason='PR #'+lead.html_url.split('/').pop()+' explicitly references this issue with a closing keyword. The issue is still open.';
+      overlap.next='Check the linked fix and remaining scope before starting work. A closing reference does not guarantee completion.';
+    }
     // The reporter may be a co-assignee. Compare the author to each viewer
     // when rendering, never to the first account that opened a cached report.
     const [pr]=related.prs;
@@ -1324,6 +1336,7 @@ function number(n) {
   return n;
 }
 function client(request = root.fetch.bind(root)) {
+  const aliases = new Map();
   const guides = new Map(), repositories = new Map();
   async function get(path, signal) {
     const timer = AbortSignal.timeout(18000);
@@ -1373,20 +1386,29 @@ function client(request = root.fetch.bind(root)) {
   }
   async function list(repo, page=1, signal) {
     const r = await get('/repos/'+safeRepo(repo)+'/issues?state=open&sort=updated&direction=desc&per_page='+pageSize+'&page='+number(page),signal);
+    // GitHub follows repository moves for REST lists, but not for search qualifiers.
+    const names=new Set(r.data.map(row=>row?.repository_url?.match(/^https:\/\/api\.github\.com\/repos\/([\w.-]+\/[\w.-]+)$/i)?.[1]));
+    const current=names.size===1 && [...names][0];
+    if(current && !signal?.aborted){
+      aliases.set(repo.toLowerCase(),safeRepo(current));
+      repo=current;
+    }
     return {items:core.normalize(r.data, Date.now(), repo), total:r.data.length,
       next:r.link ? r.link.includes('rel="next"') : r.data.length===pageSize};
   }
-  async function discover(language='', page=1, signal) {
+  async function discover(language='', page=1, signal, project='') {
     const lang=language.trim();
     if (lang && !/^[\w.+#-]{1,40}$/.test(lang)) throw Error('Enter a single programming language.');
-    const search = 'is:issue is:open archived:false no:assignee -linked:pr label:"good first issue","help wanted","good-first-issue","beginner","contribution welcome","ready-for-contribution","up for grabs"'+
+    const search = project ?
+      'repo:'+safeRepo(project)+' is:issue is:open no:assignee label:"good first issue","good-first-issue","help wanted","beginner","easy","E-easy","up for grabs","ready-for-contribution"' :
+      'is:issue is:open archived:false no:assignee -linked:pr label:"good first issue","help wanted","good-first-issue","beginner","contribution welcome","ready-for-contribution","up for grabs"'+
       (lang?' language:'+lang:'');
     const {data} = await get('/search/issues?q='+encodeURIComponent(search)+'&sort=updated&order=desc&per_page='+pageSize+'&page='+number(page),signal);
     if (!Array.isArray(data.items)) throw Error('Incomplete GitHub search response.');
     const now=Date.now(), items=[];
     for (const raw of data.items) {
       const repo = raw.repository_url?.match(/^https:\/\/api\.github\.com\/repos\/([\w.-]+\/[\w.-]+)$/i)?.[1];
-      if (!repo) continue;
+      if (!repo || (project && repo.toLowerCase()!==project.toLowerCase())) continue;
       items.push(...core.normalize([raw],now,safeRepo(repo)));
     }
     if (data.items.length && !items.length) throw Error('No usable issue records were returned. Try another search.');
@@ -1452,11 +1474,30 @@ function client(request = root.fetch.bind(root)) {
     repositories.set(id,status);
     return status;
   }
+  async function discussion(repo,n,signal){
+    const data=[];
+    const path='/repos/'+repo+'/issues/'+n+'/timeline?per_page=100';
+    // Construct page paths locally. Preserve earlier evidence if a later request fails.
+    for(let page=1;page<=5;page++){
+      let result;
+      try{
+        result=await get(path+(page===1?'':'&page='+page),signal);
+      }catch(error){
+        if(page===1 || signal?.aborted)throw error;
+        return {data,problem:'Discussion interrupted. '+error.message};
+      }
+      if(!Array.isArray(result.data))return {data,problem:'Invalid discussion page.'};
+      data.push(...result.data);
+      if(!result.link.includes('rel="next"') && (result.link || result.data.length<100))return {data};
+      if(!result.data.length)return {data,problem:'Missing discussion events.'};
+    }
+    return {data,problem:'Only the first 500 discussion events were checked. Review the rest on GitHub.'};
+  }
   async function check(repo,n,signal,force=false,peers=[]) {
     const item = await one(repo,n,signal);
     const info={events:[],guide:null,repository:null,problems:[]};
     const [thread,policy,status]=await Promise.allSettled([
-      get('/repos/'+repo+'/issues/'+n+'/timeline?per_page=100',signal),
+      discussion(repo,n,signal),
       guide(repo,signal,force),
       repository(repo,signal,force)
     ]);
@@ -1467,7 +1508,8 @@ function client(request = root.fetch.bind(root)) {
       const events=thread.value.data;
       info.events=events.filter(e=>typeof e?.event==='string' &&
         (e.event!=='commented' || (typeof e.body==='string' && typeof e.user?.login==='string' && e.user.login.trim())));
-      if (thread.value.link.includes('rel="next"') || events.length>=100 || info.events.length!==events.length ||
+      if(thread.value.problem)info.problems.push(thread.value.problem);
+      if (info.events.length!==events.length ||
           info.events.filter(e=>e.event==='commented').length<item.comments)
         info.problems.push('Only part of this discussion was available.');
     } else info.problems.push('Timeline unavailable. '+(thread.reason?.message||''));
@@ -1487,7 +1529,7 @@ function client(request = root.fetch.bind(root)) {
     info.checked=Date.now();
     return {item,decision:rules.assess(item,info)};
   }
-  return {one,list,check,discover,suggestSkills,sources:sources.sourceClient(get)};
+  return {one,list,check,discover,starters:(repo,signal)=>discover('',1,signal,aliases.get(safeRepo(repo).toLowerCase())||repo),suggestSkills,sources:sources.sourceClient(get)};
 }
 const api={client};
 if(typeof module!=='undefined') module.exports=api; else root.ScoutGitHub=api;
@@ -2178,6 +2220,7 @@ async function readBatch(jobs,id){
   const result=await pool(jobs,async job=>{
     if(signal.aborted) throw Error('Cancelled.');
     if(job.saved||job.shared)return {items:[await api.one(job.repo,job.number,signal)],total:1};
+    if(job.starters)return api.starters(job.repo,signal);
     if(job.discover)return api.discover(language,job.page,signal);
     return api.list(job.repo,job.page,signal);
   });
@@ -2190,6 +2233,11 @@ async function readBatch(jobs,id){
     const v=r.value;
     if(job.saved && !saved.some(s=>s.key===job.saved.key))continue;
     examined+=v.total;merge(v.items);
+    if(job.starters){
+      listNotice='Starter search checked '+v.total+' results across this repository. Current filters still apply.'+
+        (v.partial?' GitHub returned partial results.':'')+(v.next?' Only the first 100 matches were checked.':'');
+      continue;
+    }
     if(v.next)pages.push({...job,page:job.page+1});
     if(v.partial || v.capped)listNotice=v.partial?'GitHub returned a partial search. Narrow by language or retry.':'GitHub’s search limit was reached. Try a narrower language.';
     if(job.saved) {
@@ -2616,6 +2664,10 @@ function render(){
     }
   }else visible.forEach(i=>root.append(card(i)));
   $('more').replaceChildren();
+  if(mode==='repo' && !busy && pages.length && !visible.some(x=>x.starter||x.help) && !failures.some(f=>f.job.starters)){
+    $('more').append(button('Search repository for starter issues',()=>loadBatch([{repo:targets[0],starters:true}])),
+      el('span','sub','One GitHub search request for up to 100 unassigned issues with common starter or help labels. Keeps your filters.'));
+  }
   if(pages.length&&!busy){
     $('more').append(button(mode==='saved'?'Load more saved issues ('+pages.length+' left)':'Load more issues',
       ()=>loadBatch(pages.splice(0,mode==='saved'?savedPageSize:pages.length))));

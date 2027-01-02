@@ -824,3 +824,24 @@ test('the assigned author sees the existing submission, never a duplicate checkl
   assert.doesNotMatch(e.plan.text,/Follow your PR/);
   assert.equal(e.requests.length,requests);
 });
+
+test('targeted lookup is opt-in, retains filters and keeps normal pagination without duplicates',async()=>{
+  const hit=raw(2,{labels:['E-easy'],repository_url:'https://api.github.com/repos/a/b'});
+  const e=setup(url=>url.includes('/search/issues')?reply({items:[hit,hit],total_count:2}):
+    url.includes('&page=2')?reply([hit,raw(3)]):reply([raw()],200,'<next>; rel="next"'));
+  await e.submit('a/b');
+  e.starter.checked=true;e.starter.onchange();
+  assert.equal(e.requests.length,1);
+  await e.more.button(/Search repository/).click();
+  assert.equal(e.requests.length,2);assert(e.starter.checked);
+  assert.equal(e.issues.children.length,1);assert.match(e.notice.text,/Starter search/);
+  await e.more.button(/Load more/).click();
+  assert.equal(e.issues.children.length,1);assert.match(e.summary.text,/3 open issue/);
+});
+test('a closure candidate has a warning in the report and copied Markdown',async()=>{
+  const e=assignmentView({assignees:[],labels:['S-candidate-for-closing','E-easy']});
+  await e.submit('a/b#5');await tick();
+  assert.match(e.plan.text,/Proposed for closure/);
+  await e.plan.button(/Copy Markdown/).click();
+  assert.match(e.copied,/Proposed for closure/);assert.doesNotMatch(e.copied,/Suggested comment/);
+});

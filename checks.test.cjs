@@ -818,3 +818,84 @@ test('an open submission belongs to the matching assignee only, even after chang
     assert.doesNotMatch(mine.label,/Follow your|your PR’s scope/);
   }
 });
+
+test('closure candidates stay open but out of default recommendations until the label disappears',()=>{
+  for(const label of ['S-candidate-for-closing','Pending closure','status: pending close']){
+    const x=issue({labels:['E-easy',label]});
+    assert.equal(x.state,'open');
+    assert.equal(core.filterIssues([x]).length,0);
+    assert.equal(core.filterIssues([x],{hideBlocked:false}).length,1);
+    const d=rules.assess(x,{...full,events:[pr()]});
+    assert.equal(d.code,'closing');assert(d.stop && d.links.some(l=>l.url.endsWith('/pull/30')));
+    assert.equal(rules.assess({...x,state:'closed'}).code,'closed');
+  }
+  const cleared=issue({labels:['E-easy','closure documentation']});
+  assert.equal(core.filterIssues([cleared]).length,1);
+  assert.notEqual(rules.assess(cleared).code,'closing');
+});
+test('explicit fixes outrank incidental references even beyond the four-link limit',()=>{
+  const events=['See #25','Does not fix #25','Fixes other/project#25','Fixes #250','Fixes #25'].map((body,i)=>{
+    const event=pr();Object.assign(event.source.issue,{body,html_url:'https://github.com/'+known+'/pull/'+(40+i)});
+    return event;
+  });
+  const d=rules.assess(issue(),{...full,events});
+  assert.equal(d.code,'overlap');assert.match(d.reason,/PR #44/);
+  const links=d.links.filter(l=>l.url.includes('/pull/'));
+  assert.equal(links.length,4);assert.match(links[0].name,/Closing reference.*44/);
+  assert(links.slice(1).every(l=>l.name.includes('mention only')));
+});
+test('targeted search rejects foreign results and pull requests and preserves partial status',async()=>{
+  const hit={...raw,repository_url:'https://api.github.com/repos/a/b'};
+  const api=client(async url=>{
+    const q=new URL(url).searchParams.get('q');
+    assert.match(q,/repo:a\/b is:issue is:open no:assignee/);assert.match(q,/E-easy/);
+    return reply({items:[hit,{...hit,number:26,repository_url:'https://api.github.com/repos/x/y'},
+      {...hit,number:27,pull_request:{}}],total_count:120,incomplete_results:true});
+  });
+  const r=await api.starters('a/b');
+  assert.deepEqual(r.items.map(x=>x.key),['a/b#25']);assert(r.partial && r.next);
+});
+
+test('a moved repository uses its canonical name for both list and targeted search',async()=>{
+  const hit={...raw,repository_url:'https://api.github.com/repos/react/react'};
+  const api=client(async url=>{
+    if(url.includes('/search/')){
+      assert.match(new URL(url).searchParams.get('q'),/^repo:react\/react /);
+      return reply({items:[hit],total_count:1});
+    }
+    return reply([hit]);
+  });
+  const list=await api.list('facebook/react');
+  const hits=await api.starters('Facebook/React');
+  assert.equal(list.items[0].key,'react/react#25');
+  assert.equal(hits.items[0].key,list.items[0].key);
+});
+const nextPage={link:'<https://example.invalid/wrong>; rel="next"'};
+function timelineClient(page){
+  return client(async url=>{
+    if(url.includes('/timeline?')){
+      assert.equal(new URL(url).origin,'https://api.github.com');
+      return page(Number(new URL(url).searchParams.get('page')||1));
+    }
+    if(url.endsWith('/'+known))return reply(metadata);
+    if(url.includes('/contents/'))return reply({sha:guide.sha,html_url:guide.url});
+    return reply(raw);
+  });
+}
+test('a claim on the fourth timeline page stops a recommendation',async()=>{
+  const api=timelineClient(n=>n<4?reply([{event:'labeled'}],200,nextPage):reply([comment('dev','/claim')]));
+  const {decision:d}=await api.check(known,25);
+  assert.equal(d.code,'claim');assert.deepEqual(d.problems,[]);
+});
+test('an interrupted discussion keeps claim evidence and reports the missing page',async()=>{
+  const api=timelineClient(n=>n===1?reply([comment('dev','/claim')],200,nextPage):reply({},403));
+  const {decision:d}=await api.check(known,25);
+  assert.equal(d.code,'claim');assert.match(d.problems.join(' '),/rate-limited/);
+});
+test('five pages bound the discussion scan and suppress positive recommendations',async()=>{
+  let pages=0;
+  const api=timelineClient(()=>{pages++;return reply(Array(100).fill({event:'labeled'}),200,nextPage);});
+  const {decision:d}=await api.check(known,25);
+  assert.equal(pages,5);assert.equal(d.code,'partial');assert(d.stop&&!d.draft);
+  assert.match(d.problems.join(' '),/500/);
+});

@@ -425,6 +425,7 @@ async function readBatch(jobs,id){
   const result=await pool(jobs,async job=>{
     if(signal.aborted) throw Error('Cancelled.');
     if(job.saved||job.shared)return {items:[await api.one(job.repo,job.number,signal)],total:1};
+    if(job.starters)return api.starters(job.repo,signal);
     if(job.discover)return api.discover(language,job.page,signal);
     return api.list(job.repo,job.page,signal);
   });
@@ -437,6 +438,11 @@ async function readBatch(jobs,id){
     const v=r.value;
     if(job.saved && !saved.some(s=>s.key===job.saved.key))continue;
     examined+=v.total;merge(v.items);
+    if(job.starters){
+      listNotice='Starter search checked '+v.total+' results across this repository. Current filters still apply.'+
+        (v.partial?' GitHub returned partial results.':'')+(v.next?' Only the first 100 matches were checked.':'');
+      continue;
+    }
     if(v.next)pages.push({...job,page:job.page+1});
     if(v.partial || v.capped)listNotice=v.partial?'GitHub returned a partial search. Narrow by language or retry.':'GitHub’s search limit was reached. Try a narrower language.';
     if(job.saved) {
@@ -863,6 +869,10 @@ function render(){
     }
   }else visible.forEach(i=>root.append(card(i)));
   $('more').replaceChildren();
+  if(mode==='repo' && !busy && pages.length && !visible.some(x=>x.starter||x.help) && !failures.some(f=>f.job.starters)){
+    $('more').append(button('Search repository for starter issues',()=>loadBatch([{repo:targets[0],starters:true}])),
+      el('span','sub','One GitHub search request for up to 100 unassigned issues with common starter or help labels. Keeps your filters.'));
+  }
   if(pages.length&&!busy){
     $('more').append(button(mode==='saved'?'Load more saved issues ('+pages.length+' left)':'Load more issues',
       ()=>loadBatch(pages.splice(0,mode==='saved'?savedPageSize:pages.length))));
