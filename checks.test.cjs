@@ -855,3 +855,47 @@ test('targeted search rejects foreign results and pull requests and preserves pa
   const r=await api.starters('a/b');
   assert.deepEqual(r.items.map(x=>x.key),['a/b#25']);assert(r.partial && r.next);
 });
+
+test('a moved repository uses its canonical name for both list and targeted search',async()=>{
+  const hit={...raw,repository_url:'https://api.github.com/repos/react/react'};
+  const api=client(async url=>{
+    if(url.includes('/search/')){
+      assert.match(new URL(url).searchParams.get('q'),/^repo:react\/react /);
+      return reply({items:[hit],total_count:1});
+    }
+    return reply([hit]);
+  });
+  const list=await api.list('facebook/react');
+  const hits=await api.starters('Facebook/React');
+  assert.equal(list.items[0].key,'react/react#25');
+  assert.equal(hits.items[0].key,list.items[0].key);
+});
+const nextPage={link:'<https://example.invalid/wrong>; rel="next"'};
+function timelineClient(page){
+  return client(async url=>{
+    if(url.includes('/timeline?')){
+      assert.equal(new URL(url).origin,'https://api.github.com');
+      return page(Number(new URL(url).searchParams.get('page')||1));
+    }
+    if(url.endsWith('/'+known))return reply(metadata);
+    if(url.includes('/contents/'))return reply({sha:guide.sha,html_url:guide.url});
+    return reply(raw);
+  });
+}
+test('a claim on the fourth timeline page stops a recommendation',async()=>{
+  const api=timelineClient(n=>n<4?reply([{event:'labeled'}],200,nextPage):reply([comment('dev','/claim')]));
+  const {decision:d}=await api.check(known,25);
+  assert.equal(d.code,'claim');assert.deepEqual(d.problems,[]);
+});
+test('an interrupted discussion keeps claim evidence and reports the missing page',async()=>{
+  const api=timelineClient(n=>n===1?reply([comment('dev','/claim')],200,nextPage):reply({},403));
+  const {decision:d}=await api.check(known,25);
+  assert.equal(d.code,'claim');assert.match(d.problems.join(' '),/rate-limited/);
+});
+test('five pages bound the discussion scan and suppress positive recommendations',async()=>{
+  let pages=0;
+  const api=timelineClient(()=>{pages++;return reply(Array(100).fill({event:'labeled'}),200,nextPage);});
+  const {decision:d}=await api.check(known,25);
+  assert.equal(pages,5);assert.equal(d.code,'partial');assert(d.stop&&!d.draft);
+  assert.match(d.problems.join(' '),/500/);
+});
